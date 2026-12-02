@@ -127,9 +127,9 @@ namespace mtfui::ui {
         void MoveOverlayStart(int area, int start);
         bool OverlayMoveBusy() const { return overlayMove_.has_value(); }
         std::optional<int> OverlayMoveTarget(int area) const;
-        // The player's overlay slots as last read; nullptr until the first read answers.
+        // The current target's overlay slots as last read; nullptr until the first read answers.
         const game::SlotUsage* SlotUsage() const { return slotUsage_ ? &*slotUsage_ : nullptr; }
-        void WantSlotUsage();  // rereads when the last read is a few seconds old
+        void WantSlotUsage();  // rereads when the last read is a few seconds old or the target changed
         void SlotUsageChanged() { slotUsageRead_ = -100.0; }
         void UpdatePreview();
         void SaveSettings();

@@ -260,7 +260,7 @@ $MTFUI_Slots_Tip	Slot {}: {}
 $MTFUI_Slots_TipOther	Slot {}: an overlay MTF didn't draw\n{}
 $MTFUI_Slots_TipClash	Slot {}: {}\nMTF would draw over an overlay MTF didn't draw\n{}
 $MTFUI_Slots_Needs	needs {} from slot {}, only {} left
-$MTFUI_Slots_Used	{} of {} used by MTF
+$MTFUI_Slots_Used	{} of {} in use
 $MTFUI_Slots_WontMove	Won't move: The MTF preset and your applied presets need {} {} slots from slot {}.
 $MTFUI_Slots_CutOff	Some tattoos are cut off: The MTF preset and your applied presets need {} {} slots from slot {}.
 $MTFUI_Slots_CoveredOne	Slot {} holds an overlay MTF didn't draw. From slot {}, MTF would draw over it.
@@ -297,9 +297,9 @@ $MTFUI_General_IntervalHelp	How often MTF re-checks conditions. Lower reacts fas
 $MTFUI_General_SkyrimNet	SkyrimNet: remember visual changes
 $MTFUI_General_SkyrimNetHelp	Lets SkyrimNet-driven visual changes persist across tier changes.
 $MTFUI_General_OverlaySlots	Overlay slots
-$MTFUI_General_OverlaySlotsIntro	Your tattoos are drawn into RaceMenu overlay slots. Pick where MTF's block starts so it does not overlap overlays from RaceMenu or other mods (body paint, dirt, other tattoos).
-$MTFUI_General_OverlaySlotsHelp	MTF first reserves room for the MTF preset (the one loaded in its MCM; clear it under Applied), then stacks each preset applied to you above it. Changing the start moves all of them, keeping their tiers. NPCs aren't affected: MTF stacks their tattoos above the highest slot already in use.\n\nMore slots: the counts are RaceMenu's. Open Data/SKSE/Plugins/skee64_custom.ini in a text editor (MTF ships one; create it if it's missing) and add or change these lines, keeping bPlayerOnly=0 under [Overlays]:\n\n[Overlays/Body]\niNumOverlays=12\n[Overlays/Face]\niNumOverlays=6\n[Overlays/Hands]\niNumOverlays=6\n[Overlays/Feet]\niNumOverlays=6\n\nRestart the game afterwards; RaceMenu only reads it at startup. The file comes with MTF, so a mod manager may flag the edit or an MTF update may replace it. Putting your copy in its own small mod that wins the conflict keeps it safe.
-$MTFUI_General_ReadingSlots	Reading your overlay slots...
+$MTFUI_General_OverlaySlotsIntro	Overlay slots on {}: RaceMenu body, face, hands and feet. Yellow cells are overlays MTF didn't draw (RaceMenu paint, NFF Adventures scars/washes, other mods). On you, pick where MTF's block starts so it does not overlap them.
+$MTFUI_General_OverlaySlotsHelp	The map follows the current target.\n\nOn you: MTF first reserves room for the MTF preset (the one loaded in its MCM; clear it under Applied), then stacks each applied preset above it. Changing the start moves all of them, keeping their tiers.\n\nOn NPCs: there is no start slider. MTF stacks their tattoos above the highest slot already in use, so yellow cells show what other mods (or earlier tattoos) already hold.\n\nMore slots: the counts are RaceMenu's. Open Data/SKSE/Plugins/skee64_custom.ini in a text editor (MTF ships one; create it if it's missing) and add or change these lines, keeping bPlayerOnly=0 under [Overlays]:\n\n[Overlays/Body]\niNumOverlays=12\n[Overlays/Face]\niNumOverlays=6\n[Overlays/Hands]\niNumOverlays=6\n[Overlays/Feet]\niNumOverlays=6\n\nRestart the game afterwards; RaceMenu only reads it at startup. The file comes with MTF, so a mod manager may flag the edit or an MTF update may replace it. Putting your copy in its own small mod that wins the conflict keeps it safe.
+$MTFUI_General_ReadingSlots	Reading overlay slots...
 $MTFUI_General_VisualPacks	Visual packs
 $MTFUI_General_PackCount	{} pack(s) loaded by MTF, {} found on disk
 $MTFUI_General_ReloadPacks	Reload packs

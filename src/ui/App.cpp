@@ -312,6 +312,7 @@ namespace mtfui::ui {
         targetName = std::move(name);
         applied.clear();
         appliedKnown = false;
+        SlotUsageChanged();
         RefreshApplied();
     }
 
@@ -449,7 +450,8 @@ namespace mtfui::ui {
     }
 
     void App::WantSlotUsage() {
-        if (!slotUsageBusy_ && GetTime() - slotUsageRead_ > 3.0) {
+        const bool staleTarget = slotUsage_ && slotUsage_->actor != targetId;
+        if (!slotUsageBusy_ && (staleTarget || GetTime() - slotUsageRead_ > 3.0)) {
             ReadSlotUsage();
         }
     }
@@ -459,9 +461,15 @@ namespace mtfui::ui {
             return;
         }
         slotUsageBusy_ = true;
-        game::MtfBridge::Get().ReadSlotUsage([this](game::SlotUsage u) {
+        const auto id = targetId;
+        game::MtfBridge::Get().ReadSlotUsage(id, [this, id](game::SlotUsage u) {
             slotUsageBusy_ = false;
             slotUsageRead_ = GetTime();
+            if (id != targetId) {
+                // Target changed while the read was in flight; ask again for the new one.
+                SlotUsageChanged();
+                return;
+            }
             std::string fixed;
             for (int a = 0; a < 4; ++a) {
                 if (u.staleCounts[a] >= 0) {

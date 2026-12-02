@@ -1,5 +1,10 @@
 # Changelog
 
+Version 1.8.32
+
+Fix: the General tab overlay slot map follows the current target, so yellow cells show overlays other mods drew on NPCs too (NFF Adventures scars/washes, RaceMenu paint, etc.). The start slider stays player-only.
+
+
 Version 1.8.31
 
 New: Spells tab for Magic Tattoos Spellbook — up to 20 hex/blessing spells plus Dispel (name, preset, cast type, school, cost, duration). New/Remove, Learn/Forget, Save/Revert
