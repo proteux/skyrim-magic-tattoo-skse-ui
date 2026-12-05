@@ -402,12 +402,12 @@ namespace mtfui::game {
         });
     }
 
-    void MtfBridge::ReadSlotUsage(std::function<void(SlotUsage)> done) {
+    void MtfBridge::ReadSlotUsage(RE::FormID actorId, std::function<void(SlotUsage)> done) {
         if (!done) {
             return;
         }
         done = Guarded(std::move(done));
-        if (!quest_) {
+        if (!quest_ || !actorId) {
             return;
         }
         struct State {
@@ -418,6 +418,8 @@ namespace mtfui::game {
             std::vector<std::array<int, 4>> layers;
         };
         auto st = std::make_shared<State>();
+        st->u.actor = actorId;
+        const bool onPlayer = actorId == 0x14;
 
         auto finish = [st, done] {
             std::scoped_lock lock(st->m);
@@ -432,24 +434,32 @@ namespace mtfui::game {
         };
 
         // Second pass, once RaceMenu's counts are known: everything else, in parallel.
-        auto details = [this, st, finish] {
-            RunOnGame([this, st, finish] {
+        auto details = [this, st, finish, actorId, onPlayer] {
+            RunOnGame([this, st, finish, actorId, onPlayer] {
                 auto obj = ScriptObject(quest_, kMainQuestScript);
-                auto* player = RE::PlayerCharacter::GetSingleton();
-                if (!obj || !player) {
+                auto* who = ActorFor(actorId);
+                if (!obj || !who) {
                     finish();
                     return;
                 }
-                const auto* base = player->GetActorBase();
+                const auto* base = who->GetActorBase();
                 const bool female = base && base->GetSex() == RE::SEX::kFemale;
+                // MCM start + reserved layers only place the player's tattoos. NPCs stack above the
+                // highest textured slot, so their map is presets + whatever else is already drawn.
+                const int mcmReads = onPlayer ? 4 : 0;
                 int slots = 0;
                 for (int a = 0; a < 4; ++a) {
                     auto& area = st->u.areas[a];
                     if (area.total < 1) {
                         area.total = a == 0 ? 6 : 3;  // what MTF assumes when RaceMenu doesn't answer
                     }
-                    if (auto* v = Prop(obj, AreaProperty(a))) {
-                        area.start = v->GetSInt();
+                    if (onPlayer) {
+                        if (auto* v = Prop(obj, AreaProperty(a))) {
+                            area.start = v->GetSInt();
+                        }
+                    } else {
+                        area.start = 0;
+                        area.mcmWant = 0;
                     }
                     if (auto* v = obj->GetVariable(kCountCaches[a]); v && v->IsInt()) {
                         const int cached = v->GetSInt();
@@ -463,20 +473,23 @@ namespace mtfui::game {
                     slots += area.total;
                 }
 
-                auto all = Join::Make(4 + slots + 1, finish);
+                auto all = Join::Make(mcmReads + slots + 1, finish);
                 for (int a = 0; a < 4; ++a) {
-                    CallMethod(
-                        quest_, kMainQuestScript, "_computePresetReservedLayers",
-                        [st, all, a](const RE::BSScript::Variable& r) {
-                            {
-                                std::scoped_lock lock(st->m);
-                                st->u.areas[a].mcmWant = r.IsInt() ? std::max(0, r.GetSInt()) : 0;
-                            }
-                            all->Arrive();
-                        },
-                        RE::BSFixedString(kAreas[a]), false);
+                    if (onPlayer) {
+                        CallMethod(
+                            quest_, kMainQuestScript, "_computePresetReservedLayers",
+                            [st, all, a](const RE::BSScript::Variable& r) {
+                                {
+                                    std::scoped_lock lock(st->m);
+                                    st->u.areas[a].mcmWant = r.IsInt() ? std::max(0, r.GetSInt()) : 0;
+                                }
+                                all->Arrive();
+                            },
+                            RE::BSFixedString(kAreas[a]), false);
+                    }
                     for (int i = 0; i < st->u.areas[a].total; ++i) {
-                        RE::TESObjectREFR* ref = player;
+                        // ObjectReference, not Actor — SKEE rejects a typed Actor arg on this binding.
+                        RE::TESObjectREFR* ref = who;
                         CallStatic(
                             "NiOverride", "GetNodeOverrideString",
                             [st, all, a, i](const RE::BSScript::Variable& r) {
@@ -491,10 +504,10 @@ namespace mtfui::game {
                     }
                 }
 
-                RE::Actor* actor = player;
+                RE::Actor* actor = who;
                 CallMethod(
                     quest_, kMainQuestScript, "GetActorPresetCount",
-                    [this, st, all](const RE::BSScript::Variable& r) {
+                    [this, st, all, actorId](const RE::BSScript::Variable& r) {
                         const int n = r.IsInt() ? std::clamp(r.GetSInt(), 0, 256) : 0;
                         {
                             std::scoped_lock lock(st->m);
@@ -503,7 +516,7 @@ namespace mtfui::game {
                             st->layers.assign(n, { 0, 0, 0, 0 });
                         }
                         auto ranges = Join::Make(n * 8, [all] { all->Arrive(); });
-                        auto named = Join::Make(n, [this, st, ranges, n] {
+                        auto named = Join::Make(n, [this, st, ranges, n, actorId] {
                             for (int p = 0; p < n; ++p) {
                                 std::string name;
                                 {
@@ -512,7 +525,7 @@ namespace mtfui::game {
                                 }
                                 for (int a = 0; a < 4; ++a) {
                                     for (const bool isBase : { true, false }) {
-                                        RE::Actor* who = RE::PlayerCharacter::GetSingleton();
+                                        RE::Actor* subject = ActorFor(actorId);
                                         CallMethod(
                                             quest_, kMainQuestScript, isBase ? "_getActorPresetBase" : "_getActorPresetLayers",
                                             [st, ranges, p, a, isBase](const RE::BSScript::Variable& v) {
@@ -523,13 +536,13 @@ namespace mtfui::game {
                                                 }
                                                 ranges->Arrive();
                                             },
-                                            std::move(who), RE::BSFixedString(name), RE::BSFixedString(kAreas[a]));
+                                            std::move(subject), RE::BSFixedString(name), RE::BSFixedString(kAreas[a]));
                                     }
                                 }
                             }
                         });
                         for (int p = 0; p < n; ++p) {
-                            RE::Actor* who = RE::PlayerCharacter::GetSingleton();
+                            RE::Actor* subject = ActorFor(actorId);
                             CallMethod(
                                 quest_, kMainQuestScript, "GetActorPresetAt",
                                 [st, named, p](const RE::BSScript::Variable& v) {
@@ -539,7 +552,7 @@ namespace mtfui::game {
                                     }
                                     named->Arrive();
                                 },
-                                std::move(who), static_cast<std::int32_t>(p));
+                                std::move(subject), static_cast<std::int32_t>(p));
                         }
                     },
                     std::move(actor));

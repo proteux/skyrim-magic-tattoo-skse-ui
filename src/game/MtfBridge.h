@@ -28,8 +28,9 @@ namespace mtfui::game {
         std::string mcmEditing;  // preset the MCM has loaded for editing
     };
 
-    // The player's overlay slots: RaceMenu's counts, MTF's blocks and what is drawn in each slot.
+    // One actor's overlay slots: RaceMenu's counts, MTF's blocks and what is drawn in each slot.
     struct SlotUsage {
+        RE::FormID actor = 0;
         std::array<model::AreaSlots, 4> areas;  // in kAreas order
         // MTF caches RaceMenu's counts in its save the first time it asks and never asks again, so a raised
         // iNumOverlays went unnoticed. Reading corrects the cache; this is what it held when it was wrong, else -1.
@@ -58,7 +59,8 @@ namespace mtfui::game {
         // Empties the preset loaded in MTF's MCM (the MTF preset) as the MCM's "New preset" does,
         // and repacks the presets applied to the player into the slots it held. The preset's file stays on disk.
         void ClearMcmPreset(std::function<void()> done);
-        void ReadSlotUsage(std::function<void(SlotUsage)> done);
+        // Reads overlay occupancy for actor (player or NPC). The MCM start block is only filled for the player.
+        void ReadSlotUsage(RE::FormID actor, std::function<void(SlotUsage)> done);
         void ReloadVisualPacks();
         void SetRescanOnLoad(bool on);
         void SetPluginEnabled(const std::string& pluginId, bool on);

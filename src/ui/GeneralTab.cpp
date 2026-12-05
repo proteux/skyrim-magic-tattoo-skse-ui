@@ -44,41 +44,45 @@ namespace mtfui::ui {
             SameLine(0, 16);
         }
 
-        // One row per area: the start slider, then one cell per RaceMenu slot. While the slider is dragged the
-        // cells show where MTF would put everything from the new start.
+        // One row per area: the start slider (player only), then one cell per RaceMenu slot. While the slider is
+        // dragged the cells show where MTF would put everything from the new start.
         void DrawSlotMap(App& app, int area, const game::SlotUsage& usage) {
             const auto& snap = game::MtfBridge::Get().Snapshot();
             const auto& slots = usage.areas[area];
             const std::string name = model::AreaLabel(game::kAreas[area]);
-            int start = g.overlayArea == area ? g.overlayDraft : app.OverlayMoveTarget(area).value_or(snap.overlayStart[area]);
-            const bool planning = start != slots.start;
+            const bool onPlayer = app.targetId == 0x14;
+            int start = onPlayer ? (g.overlayArea == area ? g.overlayDraft : app.OverlayMoveTarget(area).value_or(snap.overlayStart[area]))
+                                 : 0;
+            const bool planning = onPlayer && start != slots.start;
 
             PushID(area);
             AlignTextToFramePadding();
             TextUnformatted(name.c_str());
             SameLine(80);
-            SetNextItemWidth(140);
-            BeginDisabled(app.OverlayMoveBusy());
-            SliderInt("##start", &start, 0, std::max(0, slots.total - 1), T("$MTFUI_Slots_StartsAt_Fmt"));
-            if (IsItemActive()) {
-                g.overlayArea = area;
-                g.overlayDraft = start;
+            if (onPlayer) {
+                SetNextItemWidth(140);
+                BeginDisabled(app.OverlayMoveBusy());
+                SliderInt("##start", &start, 0, std::max(0, slots.total - 1), T("$MTFUI_Slots_StartsAt_Fmt"));
+                if (IsItemActive()) {
+                    g.overlayArea = area;
+                    g.overlayDraft = start;
+                }
+                if (IsItemDeactivatedAfterEdit() && start != snap.overlayStart[area]) {
+                    app.MoveOverlayStart(area, start);
+                }
+                EndDisabled();
+                if (!IsItemActive() && g.overlayArea == area) {
+                    g.overlayArea = -1;
+                }
+                SameLine();
             }
-            if (IsItemDeactivatedAfterEdit() && start != snap.overlayStart[area]) {
-                app.MoveOverlayStart(area, start);
-            }
-            EndDisabled();
-            if (!IsItemActive() && g.overlayArea == area) {
-                g.overlayArea = -1;
-            }
-            SameLine();
 
             const auto plan = model::PlanStart(slots, start, game::kPreviewPreset);
             const auto cells = planning ? plan.cells : model::CurrentSlots(slots);
             auto* dl = GetWindowDrawList();
             const ImVec2 p = GetCursorScreenPos();
             const float cell = GetFrameHeight();
-            int mine = 0;
+            int used = 0;
             for (int i = 0; i < static_cast<int>(cells.size()); ++i) {
                 const auto& c = cells[i];
                 const ImVec2 a{ p.x + i * (cell + 3), p.y };
@@ -86,9 +90,10 @@ namespace mtfui::ui {
                 ImVec4 color{};
                 bool filled = true;
                 if (c.use != model::SlotUse::Free) {
-                    ++mine;
+                    ++used;
                     color = c.other ? kClashCell : c.use == model::SlotUse::Mcm ? kMcmCell : (c.presetIndex % 2 ? kPresetCellAlt : kPresetCell);
                 } else if (c.other) {
+                    ++used;
                     color = kOtherCell;
                 } else {
                     filled = false;
@@ -118,26 +123,28 @@ namespace mtfui::ui {
             }
             Dummy(ImVec2{ cells.size() * (cell + 3), cell });
             SameLine();
-            if (!plan.fits) {
+            if (onPlayer && !plan.fits) {
                 TextColored(kError, "%s", TF("$MTFUI_Slots_Needs", plan.needed, start, std::max(0, slots.total - start)).c_str());
             } else {
-                TextDisabled("%s", TF("$MTFUI_Slots_Used", mine, slots.total).c_str());
+                TextDisabled("%s", TF("$MTFUI_Slots_Used", used, slots.total).c_str());
             }
 
-            Indent(80);
-            if (!plan.fits) {
-                TextColored(kError, "%s", TF(planning ? "$MTFUI_Slots_WontMove" : "$MTFUI_Slots_CutOff", plan.needed, name, start).c_str());
+            if (onPlayer) {
+                Indent(80);
+                if (!plan.fits) {
+                    TextColored(kError, "%s", TF(planning ? "$MTFUI_Slots_WontMove" : "$MTFUI_Slots_CutOff", plan.needed, name, start).c_str());
+                }
+                if (!plan.covered.empty()) {
+                    const auto list = model::ListSlots(plan.covered);
+                    TextColored(kWarn, "%s", (plan.covered.size() == 1 ? TF("$MTFUI_Slots_CoveredOne", list, start) : TF("$MTFUI_Slots_CoveredMany", list, start)).c_str());
+                }
+                if (!plan.exposed.empty()) {
+                    const auto list = model::ListSlots(plan.exposed);
+                    const int next = start + plan.needed;
+                    TextColored(kWarn, "%s", (plan.exposed.size() == 1 ? TF("$MTFUI_Slots_ExposedOne", list, next) : TF("$MTFUI_Slots_ExposedMany", list, next)).c_str());
+                }
+                Unindent(80);
             }
-            if (!plan.covered.empty()) {
-                const auto list = model::ListSlots(plan.covered);
-                TextColored(kWarn, "%s", (plan.covered.size() == 1 ? TF("$MTFUI_Slots_CoveredOne", list, start) : TF("$MTFUI_Slots_CoveredMany", list, start)).c_str());
-            }
-            if (!plan.exposed.empty()) {
-                const auto list = model::ListSlots(plan.exposed);
-                const int next = start + plan.needed;
-                TextColored(kWarn, "%s", (plan.exposed.size() == 1 ? TF("$MTFUI_Slots_ExposedOne", list, next) : TF("$MTFUI_Slots_ExposedMany", list, next)).c_str());
-            }
-            Unindent(80);
             PopID();
         }
 
@@ -282,14 +289,18 @@ namespace mtfui::ui {
         }
 
         SeparatorText(T("$MTFUI_General_OverlaySlots"));
-        TextWrapped("%s", T("$MTFUI_General_OverlaySlotsIntro"));
+        TextWrapped("%s", TF("$MTFUI_General_OverlaySlotsIntro", app.targetName).c_str());
         HelpMarker(T("$MTFUI_General_OverlaySlotsHelp"));
         app.WantSlotUsage();
-        if (const auto* usage = app.SlotUsage()) {
-            LegendItem(kMcmCell, T("$MTFUI_Slots_LegendMcm"));
+        if (const auto* usage = app.SlotUsage(); usage && usage->actor == app.targetId) {
+            if (app.targetId == 0x14) {
+                LegendItem(kMcmCell, T("$MTFUI_Slots_LegendMcm"));
+            }
             LegendItem(kPresetCell, T("$MTFUI_Slots_LegendPresets"));
             LegendItem(kOtherCell, T("$MTFUI_Slots_LegendOther"));
-            LegendItem(kClashCell, T("$MTFUI_Slots_LegendClash"));
+            if (app.targetId == 0x14) {
+                LegendItem(kClashCell, T("$MTFUI_Slots_LegendClash"));
+            }
             NewLine();
             for (int a = 0; a < 4; ++a) {
                 DrawSlotMap(app, a, *usage);
