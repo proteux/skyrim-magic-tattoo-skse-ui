@@ -314,6 +314,202 @@ namespace mtfui::ui {
         appliedKnown = false;
         SlotUsageChanged();
         RefreshApplied();
+        RetargetDebugCombo();
+    }
+
+    void App::ClearDebugLog() { debugLog_.clear(); }
+
+    void App::SetDebugInspect(bool on) {
+        if (on == debugInspect) {
+            return;
+        }
+        if (on) {
+            if (!HasPreset() || !game::MtfBridge::Get().Installed()) {
+                return;
+            }
+            if (!debugHasStash_) {
+                debugStashLivePreview_ = livePreview;
+                debugStashPreviewEffects_ = previewEffects;
+                debugHasStash_ = true;
+            }
+            livePreview = false;
+            previewEffects = false;
+            game::LivePreview::Get().Stop();
+            previewInputs_.reset();
+            debugInspect = true;
+            Panel("activity").open = true;
+            RetargetDebugCombo();
+            debugLastPoll_ = 0.0;
+        } else {
+            debugInspect = false;
+            debugPollBusy_ = false;
+            if (debugHasStash_) {
+                livePreview = debugStashLivePreview_;
+                previewEffects = debugStashPreviewEffects_;
+                debugHasStash_ = false;
+            }
+            debugActiveTier_ = -1;
+            debugPresetApplied_ = false;
+            debugSlots_.clear();
+            // Persist restored preview preference; do not save while Debug forced preview off.
+            SaveSettings();
+        }
+    }
+
+    void App::RetargetDebugCombo() {
+        const std::string preset = HasPreset() && !ed.isNew ? ed.preset->name : (HasPreset() ? std::string{} : std::string{});
+        if (debugComboActor_ == targetId && debugComboPreset_ == preset) {
+            return;
+        }
+        debugComboActor_ = targetId;
+        debugComboPreset_ = preset;
+        debugLastTier_ = -2;
+        debugActiveTier_ = -1;
+        debugPresetApplied_ = false;
+        debugSlots_.clear();
+        debugLog_.clear();
+        debugPollBusy_ = false;
+        debugLastPoll_ = 0.0;
+    }
+
+    void App::TickDebugInspect() {
+        if (!debugInspect) {
+            return;
+        }
+        if (!HasPreset() || !game::MtfBridge::Get().Installed()) {
+            SetDebugInspect(false);
+            return;
+        }
+        const std::string presetName = ed.isNew ? std::string{} : ed.preset->name;
+        if (debugComboActor_ != targetId || debugComboPreset_ != presetName) {
+            RetargetDebugCombo();
+        }
+        if (debugPollBusy_ || GetTime() - debugLastPoll_ < 0.5) {
+            return;
+        }
+        debugPollBusy_ = true;
+        debugLastPoll_ = GetTime();
+
+        auto& p = Preset();
+        std::vector<game::MtfBridge::CondCheckItem> items;
+        for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+            const auto& slot = p.slots[s];
+            if (s > 0 && !slot.Configured()) {
+                continue;
+            }
+            for (const auto& cond : slot.conditions) {
+                if (cond.pluginId.empty()) {
+                    continue;
+                }
+                game::MtfBridge::CondCheckItem item;
+                item.pluginId = cond.pluginId;
+                item.param = static_cast<std::int32_t>(model::ParamInt(cond.param));
+                item.param2 = static_cast<std::int32_t>(model::ParamInt(cond.param2));
+                item.param3 = static_cast<std::int32_t>(model::ParamInt(cond.param3));
+                item.paramStr = model::ParamStr(cond.param);
+                item.param2Str = model::ParamStr(cond.param2);
+                item.param3Str = model::ParamStr(cond.param3);
+                items.push_back(std::move(item));
+            }
+        }
+
+        const auto actor = targetId;
+        const auto actorLabel = targetName;
+        const auto display = p.displayName.empty() ? p.name : p.displayName;
+        const auto nameForStored = presetName;
+
+        auto finish = [this, actor, actorLabel, display, nameForStored, slotsCopy = p.slots](int storedTier,
+                                                                                          std::vector<bool> passes) {
+            if (!debugInspect || actor != targetId) {
+                debugPollBusy_ = false;
+                return;
+            }
+            std::vector<DebugSlotState> states;
+            std::size_t pi = 0;
+            for (int s = 0; s < static_cast<int>(slotsCopy.size()); ++s) {
+                const auto& slot = slotsCopy[s];
+                if (s > 0 && !slot.Configured()) {
+                    continue;
+                }
+                DebugSlotState st;
+                st.slot = s;
+                st.condPass.assign(slot.conditions.size(), false);
+                for (int c = 0; c < static_cast<int>(slot.conditions.size()); ++c) {
+                    if (slot.conditions[c].pluginId.empty()) {
+                        continue;
+                    }
+                    const bool pass = pi < passes.size() && passes[pi];
+                    st.condPass[c] = pass;
+                    ++pi;
+                }
+                if (s == 0) {
+                    st.condsMet = true;  // Default is the fallback
+                } else if (slot.conditions.empty()) {
+                    st.condsMet = false;
+                } else {
+                    bool any = false, all = true, has = false;
+                    for (std::size_t c = 0; c < slot.conditions.size(); ++c) {
+                        if (slot.conditions[c].pluginId.empty()) {
+                            continue;
+                        }
+                        has = true;
+                        any = any || st.condPass[c];
+                        all = all && st.condPass[c];
+                    }
+                    st.condsMet = has && (slot.op == 1 ? any : all);
+                }
+                states.push_back(std::move(st));
+            }
+
+            int winning = 0;
+            bool applied = false;
+            if (storedTier >= 0) {
+                winning = storedTier;
+                applied = true;
+            } else {
+                for (const auto& st : states) {
+                    if (st.slot > 0 && st.condsMet) {
+                        winning = st.slot;
+                        break;
+                    }
+                }
+            }
+
+            debugSlots_ = std::move(states);
+            debugActiveTier_ = winning;
+            debugPresetApplied_ = applied || IsApplied(nameForStored) ||
+                                  (actor == 0x14 && !nameForStored.empty() && model::IEquals(MtfPresetName(), nameForStored));
+
+            if (winning != debugLastTier_) {
+                const std::string tierLabel =
+                    winning < 0 ? "off" : (winning == 0 ? std::string(T("$MTFUI_Tier_Default")) : std::to_string(winning));
+                debugLog_.push_back(std::format("{} - {} - {}", actorLabel, tierLabel, display.empty() ? nameForStored : display));
+                if (debugLog_.size() > 100) {
+                    debugLog_.erase(debugLog_.begin(), debugLog_.begin() + static_cast<std::ptrdiff_t>(debugLog_.size() - 100));
+                }
+                debugLastTier_ = winning;
+            }
+            debugPollBusy_ = false;
+        };
+
+        if (items.empty()) {
+            if (nameForStored.empty()) {
+                finish(-1, {});
+            } else {
+                game::MtfBridge::Get().ReadPresetTier(actor, nameForStored, [finish](int tier) { finish(tier, {}); });
+            }
+            return;
+        }
+
+        if (nameForStored.empty()) {
+            game::MtfBridge::Get().CheckConditions(actor, std::move(items),
+                [finish](std::vector<bool> passes) { finish(-1, std::move(passes)); });
+        } else {
+            game::MtfBridge::Get().ReadPresetTier(actor, nameForStored, [this, actor, items = std::move(items), finish](int tier) mutable {
+                game::MtfBridge::Get().CheckConditions(actor, std::move(items),
+                    [finish, tier](std::vector<bool> passes) { finish(tier, std::move(passes)); });
+            });
+        }
     }
 
     void App::RefreshApplied() {
@@ -591,6 +787,9 @@ namespace mtfui::ui {
         HoldVanityCamera(false);
         HoldActor(0);
         game::LivePreview::Get().Stop();
+        if (debugInspect) {
+            SetDebugInspect(false);
+        }
         SaveSettings();
     }
 
@@ -703,6 +902,7 @@ namespace mtfui::ui {
         }
         UpdatePreview();
         game::LivePreview::Get().Tick();
+        TickDebugInspect();
         RunOverlayMove();
         render::DdsCache::Get().EndFrame();
     }

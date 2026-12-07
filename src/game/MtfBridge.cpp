@@ -745,6 +745,71 @@ namespace mtfui::game {
         });
     }
 
+    void MtfBridge::ReadPresetTier(RE::FormID actor, const std::string& presetName, std::function<void(int)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, presetName, done = std::move(done)]() mutable {
+            auto* a = ActorFor(actor);
+            if (!a || !quest_ || presetName.empty()) {
+                PostToUi([done] { done(-1); });
+                return;
+            }
+            const bool tryPlayer =
+                actor == 0x14 && !snap_.mcmEditing.empty() && model::IEquals(snap_.mcmEditing, presetName);
+            CallMethod(
+                quest_, kMainQuestScript, "_getActorPresetTier",
+                [this, tryPlayer, done](const RE::BSScript::Variable& r) mutable {
+                    const int stored = r.IsInt() ? r.GetSInt() : -1;
+                    if (stored >= 0 || !tryPlayer || !quest_) {
+                        PostToUi([done, stored] { done(stored); });
+                        return;
+                    }
+                    CallMethod(
+                        quest_, kMainQuestScript, "GetCurrentTier",
+                        [done](const RE::BSScript::Variable& v) {
+                            const int tier = v.IsInt() ? v.GetSInt() : -1;
+                            PostToUi([done, tier] { done(tier); });
+                        });
+                },
+                std::move(a), RE::BSFixedString(presetName));
+        });
+    }
+
+    void MtfBridge::CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items, std::function<void(std::vector<bool>)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, items = std::move(items), done = std::move(done)]() mutable {
+            auto* a = ActorFor(actor);
+            if (!a || !quest_ || items.empty()) {
+                PostToUi([done, n = items.size()] {
+                    done(std::vector<bool>(n, false));
+                });
+                return;
+            }
+            auto results = std::make_shared<std::vector<bool>>(items.size(), false);
+            auto join = Join::Make(static_cast<int>(items.size()), [done, results] {
+                auto out = *results;
+                PostToUi([done, out] { done(out); });
+            });
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                const auto& item = items[i];
+                RE::Actor* subject = ActorFor(actor);
+                CallMethod(
+                    quest_, kMainQuestScript, "_checkOneCond",
+                    [results, join, i](const RE::BSScript::Variable& r) {
+                        (*results)[i] = r.IsBool() && r.GetBool();
+                        join->Arrive();
+                    },
+                    std::move(subject), RE::BSFixedString(item.pluginId), item.param, item.param2, item.param3,
+                    RE::BSFixedString(item.paramStr), RE::BSFixedString(item.param2Str), RE::BSFixedString(item.param3Str));
+            }
+        });
+    }
+
     void MtfBridge::WriteSuspended(RE::FormID actor, std::vector<std::string> names, std::function<void()> done) {
         done = Guarded(std::move(done));
         RunOnGame([actor, names = std::move(names), done = std::move(done)] {

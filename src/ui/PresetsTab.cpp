@@ -405,7 +405,16 @@ namespace mtfui::ui {
             const float rowH = GetTextLineHeight() * 2.0f + 10.0f;
             PushID(i);
             const ImVec2 start = GetCursorScreenPos();
-            if (Selectable("##row", app.ed.slot == i, 0, ImVec2{ width, rowH })) {
+            const bool debugLit = app.DebugInspecting() && app.DebugActiveTier() == i;
+            if (debugLit) {
+                const ImVec2 end{ start.x + width, start.y + rowH };
+                ImVec4 fill = kAccent;
+                fill.w = 0.22f;
+                auto* dl = GetWindowDrawList();
+                ImDrawListManager::AddRectFilled(dl, start, end, GetColorU32(fill), 4.0f, 0);
+                ImDrawListManager::AddRect(dl, start, end, GetColorU32(kAccent), 4.0f, 0, 2.0f);
+            }
+            if (Selectable("##row", app.ed.slot == i || debugLit, 0, ImVec2{ width, rowH })) {
                 app.ed.slot = i;
             }
             if (i > 0 && BeginDragDropSource()) {

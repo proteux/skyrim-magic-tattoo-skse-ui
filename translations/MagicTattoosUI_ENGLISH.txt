@@ -114,6 +114,7 @@ $MTFUI_Panels_PeekTip	Hides the other panels while you hold the mouse button dow
 $MTFUI_Panel_Presets	Presets
 $MTFUI_Panel_Tiers	Tiers
 $MTFUI_Panel_TierEditor	Tier editor
+$MTFUI_Panel_Activity	Activity
 $MTFUI_Section_CloseWindows	Close editor windows
 $MTFUI_Section_OpenWindows	Open editor windows
 $MTFUI_Section_WindowsHelp	Presets, Tiers and Tier editor open as separate panels over the game, with the target and live preview on a strip at the top. Place them around the target; the layout is remembered. Esc or the X on the strip closes them.
@@ -198,6 +199,26 @@ $MTFUI_Target_LivePreview	Live preview
 $MTFUI_Target_LivePreviewHelp	Shows the selected tier's tattoo, colors and pulse on the target while you edit, through MTF itself. Uses a temporary preset that is removed when you close this menu or load a save. Presets on the target that would draw the same tattoo again (including the one you're editing) are hidden while it runs and put back afterwards.
 $MTFUI_Target_WithEffects	with effects
 $MTFUI_Target_WithEffectsHelp	Also run the tier's effects (lights, sounds, spells) in the preview.
+$MTFUI_Target_Debug	Debug
+$MTFUI_Target_DebugHelp	Inspects the open preset on the current target: lights the winning tier, opens the Activity panel with live condition and effect state, and turns off live preview while it runs.
+$MTFUI_Activity_NoPreset	Open a preset to inspect it.
+$MTFUI_Activity_Help	Live pass/fail for this actor and preset only. Conditions use the editor's current values (including unsaved edits). Effects on the winning tier show as Active.
+$MTFUI_Activity_NotApplied	(not applied)
+$MTFUI_Activity_NotAppliedTip	This preset is not on the target. The lit tier and pass/fail are from evaluating conditions now, not from MTF's stored tier.
+$MTFUI_Activity_TierUnknown	…
+$MTFUI_Activity_Waiting	Reading conditions…
+$MTFUI_Activity_CondsMet	Conditions pass
+$MTFUI_Activity_CondsFail	Conditions fail
+$MTFUI_Activity_Pass	Pass
+$MTFUI_Activity_Fail	Fail
+$MTFUI_Activity_DefaultFallback	Fallback when no tier matches
+$MTFUI_Activity_NoEffects	No effects
+$MTFUI_Activity_EffectActive	Active
+$MTFUI_Activity_EffectIdle	Idle
+$MTFUI_Activity_Burst	(burst)
+$MTFUI_Activity_Log	Tier changes
+$MTFUI_Activity_ClearLog	Clear
+$MTFUI_Activity_LogEmpty	No tier changes yet for this actor and preset.
 $MTFUI_Target_Apply	Apply to target
 $MTFUI_Target_ApplyTip	Saves if needed, then applies this preset to the target. MTF keeps it on them until removed.
 $MTFUI_Target_ApplyDisabledTip	Open a saved preset first

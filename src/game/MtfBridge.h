@@ -75,6 +75,21 @@ namespace mtfui::game {
         void Remove(RE::FormID actor, const std::string& name, std::function<void()> done);
         void ListApplied(RE::FormID actor, std::function<void(std::vector<std::string>)> done);
 
+        // Debug inspect: stored winning tier for one (actor, preset). -1 if unknown / not applied.
+        // When actor is the player and presetName matches the MCM editing name, also tries GetCurrentTier.
+        void ReadPresetTier(RE::FormID actor, const std::string& presetName, std::function<void(int tier)> done);
+        // One MTF `_checkOneCond` call. Params mirror ConditionItem (int and string forms).
+        struct CondCheckItem {
+            std::string pluginId;
+            std::int32_t param = 0;
+            std::int32_t param2 = 0;
+            std::int32_t param3 = 0;
+            std::string paramStr;
+            std::string param2Str;
+            std::string param3Str;
+        };
+        void CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items, std::function<void(std::vector<bool>)> done);
+
         // Presets the live preview took off an actor, stored on the actor with StorageUtil so the list lives in the
         // save: a save made mid-preview gets them back on load, and older saves never see the list.
         void WriteSuspended(RE::FormID actor, std::vector<std::string> names, std::function<void()> done = {});

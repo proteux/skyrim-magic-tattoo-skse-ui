@@ -30,6 +30,7 @@ namespace mtfui::ui {
         ed = {};
         picking = false;
         DiscardDraft();
+        RetargetDebugCombo();
     }
 
     fs::path App::DraftPath() const {
@@ -106,6 +107,7 @@ namespace mtfui::ui {
         settings.lastPreset = it->name;
         SaveSettings();
         Relint();
+        RetargetDebugCombo();
     }
 
     void App::CreateNew(const std::string& displayName, const std::string& packId, const std::string& entryId) {
@@ -121,6 +123,7 @@ namespace mtfui::ui {
             settings.PushRecent(packId + "/" + entryId);
             SaveSettings();
         }
+        RetargetDebugCombo();
         ed.saved = *ed.preset;
         ed.committed = *ed.preset;
         ed.isNew = true;

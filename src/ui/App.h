@@ -71,6 +71,22 @@ namespace mtfui::ui {
         bool appliedKnown = false;
         bool livePreview = false;
         bool previewEffects = false;
+        bool debugInspect = false;  // top-nav Debug: inspect open preset on target
+
+        bool DebugInspecting() const { return debugInspect; }
+        // Winning tier for the open preset on the target while Debug is on; -1 when unknown.
+        int DebugActiveTier() const { return debugActiveTier_; }
+        bool DebugPresetApplied() const { return debugPresetApplied_; }
+        const std::vector<std::string>& DebugLog() const { return debugLog_; }
+        // Per configured slot: condition pass flags (parallel to Slot::conditions) and AND/OR result.
+        struct DebugSlotState {
+            int slot = 0;
+            std::vector<bool> condPass;
+            bool condsMet = false;
+        };
+        const std::vector<DebugSlotState>& DebugSlots() const { return debugSlots_; }
+        void SetDebugInspect(bool on);
+        void ClearDebugLog();
 
         // Tattoos tab in "pick for this tier" mode.
         bool picking = false;
@@ -235,5 +251,20 @@ namespace mtfui::ui {
         double slotUsageRead_ = -100.0;
         bool slotUsageBusy_ = false;
         void ReadSlotUsage();
+        void TickDebugInspect();
+        void RetargetDebugCombo();
+
+        int debugActiveTier_ = -1;
+        bool debugPresetApplied_ = false;
+        std::vector<DebugSlotState> debugSlots_;
+        std::vector<std::string> debugLog_;
+        int debugLastTier_ = -2;  // last logged tier; -2 = none yet
+        RE::FormID debugComboActor_ = 0;
+        std::string debugComboPreset_;
+        bool debugPollBusy_ = false;
+        double debugLastPoll_ = 0.0;
+        bool debugStashLivePreview_ = false;
+        bool debugStashPreviewEffects_ = false;
+        bool debugHasStash_ = false;
     };
 }
