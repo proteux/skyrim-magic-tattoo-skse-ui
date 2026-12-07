@@ -777,7 +777,54 @@ namespace mtfui::game {
         });
     }
 
-    void MtfBridge::CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items, std::function<void(std::vector<bool>)> done) {
+    namespace {
+        // Mirrors MTF_Plugin_Base._avPercent for the attributes conditions we surface live.
+        std::optional<float> LiveAvPercent(RE::Actor* actor, const std::string& pluginId) {
+            if (!actor) {
+                return std::nullopt;
+            }
+            const auto [plugin, id] = model::SplitKey(pluginId);
+            if (!model::IEquals(plugin, "mtf.attributes")) {
+                return std::nullopt;
+            }
+            RE::ActorValue av = RE::ActorValue::kNone;
+            if (model::IEquals(id, "health") || model::IEquals(id, "health.below")) {
+                av = RE::ActorValue::kHealth;
+            } else if (model::IEquals(id, "magicka") || model::IEquals(id, "magicka.below")) {
+                av = RE::ActorValue::kMagicka;
+            } else if (model::IEquals(id, "stamina") || model::IEquals(id, "stamina.below")) {
+                av = RE::ActorValue::kStamina;
+            } else {
+                return std::nullopt;
+            }
+            auto* owner = actor->AsActorValueOwner();
+            if (!owner) {
+                return std::nullopt;
+            }
+            // Papyrus GetActorValueMax isn't on ActorValueOwner in CommonLib; permanent max is close enough for debug.
+            const float maxV = owner->GetPermanentActorValue(av);
+            if (maxV <= 0.0f) {
+                return std::nullopt;
+            }
+            return (owner->GetActorValue(av) / maxV) * 100.0f;
+        }
+
+        void ReadFloat(RE::TESForm* form, const std::string& key, std::function<void(float)> done) {
+            if (!form) {
+                done(0.0f);
+                return;
+            }
+            CallStatic(
+                "StorageUtil", "GetFloatValue",
+                [done = std::move(done)](const RE::BSScript::Variable& r) {
+                    done(r.IsFloat() ? r.GetFloat() : (r.IsInt() ? static_cast<float>(r.GetSInt()) : 0.0f));
+                },
+                form, RE::BSFixedString(key), 0.0f);
+        }
+    }
+
+    void MtfBridge::CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items,
+        std::function<void(std::vector<CondCheckResult>)> done) {
         if (!done) {
             return;
         }
@@ -786,27 +833,87 @@ namespace mtfui::game {
             auto* a = ActorFor(actor);
             if (!a || !quest_ || items.empty()) {
                 PostToUi([done, n = items.size()] {
-                    done(std::vector<bool>(n, false));
+                    done(std::vector<CondCheckResult>(n));
                 });
                 return;
             }
-            auto results = std::make_shared<std::vector<bool>>(items.size(), false);
-            auto join = Join::Make(static_cast<int>(items.size()), [done, results] {
-                auto out = *results;
-                PostToUi([done, out] { done(out); });
-            });
-            for (std::size_t i = 0; i < items.size(); ++i) {
+            auto results = std::make_shared<std::vector<CondCheckResult>>(items.size());
+            auto next = std::make_shared<std::function<void(std::size_t)>>();
+            *next = [this, actor, items, results, next, done](std::size_t i) {
+                if (i >= items.size()) {
+                    auto out = *results;
+                    PostToUi([done, out] { done(out); });
+                    return;
+                }
                 const auto& item = items[i];
                 RE::Actor* subject = ActorFor(actor);
+                const auto live = LiveAvPercent(subject, item.pluginId);
                 CallMethod(
                     quest_, kMainQuestScript, "_checkOneCond",
-                    [results, join, i](const RE::BSScript::Variable& r) {
-                        (*results)[i] = r.IsBool() && r.GetBool();
-                        join->Arrive();
+                    [results, next, i, live](const RE::BSScript::Variable& r) {
+                        auto& row = (*results)[i];
+                        row.pass = r.IsBool() && r.GetBool();
+                        if (live) {
+                            row.hasLivePercent = true;
+                            row.livePercent = *live;
+                        }
+                        (*next)(i + 1);
                     },
                     std::move(subject), RE::BSFixedString(item.pluginId), item.param, item.param2, item.param3,
                     RE::BSFixedString(item.paramStr), RE::BSFixedString(item.param2Str), RE::BSFixedString(item.param3Str));
+            };
+            (*next)(0);
+        });
+    }
+
+    void MtfBridge::ReadSlotTimers(RE::FormID actor, const std::string& presetName, std::vector<int> slots, bool playerLive,
+        std::function<void(TimerSnapshot)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, presetName, slots = std::move(slots), playerLive, done = std::move(done)]() mutable {
+            TimerSnapshot empty;
+            empty.slots.reserve(slots.size());
+            for (int s : slots) {
+                empty.slots.push_back({ s, 0.0f, 0.0f });
             }
+            if ((!playerLive && (presetName.empty() || !ActorFor(actor))) || (playerLive && !quest_) || slots.empty()) {
+                PostToUi([done, empty] { done(empty); });
+                return;
+            }
+            CallStatic(
+                "Utility", "GetCurrentGameTime",
+                [this, actor, presetName, slots, playerLive, done](const RE::BSScript::Variable& nowVar) mutable {
+                    const float now = nowVar.IsFloat() ? nowVar.GetFloat() : 0.0f;
+                    auto out = std::make_shared<TimerSnapshot>();
+                    out->now = now;
+                    out->slots.resize(slots.size());
+                    for (std::size_t i = 0; i < slots.size(); ++i) {
+                        out->slots[i].slot = slots[i];
+                    }
+                    // Two floats per slot (persist + cool).
+                    auto join = Join::Make(static_cast<int>(slots.size()) * 2, [done, out] {
+                        auto snap = *out;
+                        PostToUi([done, snap] { done(snap); });
+                    });
+                    RE::TESForm* form = playerLive ? static_cast<RE::TESForm*>(quest_) : static_cast<RE::TESForm*>(ActorFor(actor));
+                    for (std::size_t i = 0; i < slots.size(); ++i) {
+                        const int slot = slots[i];
+                        const std::string persistKey = playerLive ? std::format("mtf.cond.persistgt.{}", slot)
+                                                                  : std::format("mtf.preset.{}.persist.{}", presetName, slot);
+                        const std::string coolKey = playerLive ? std::format("mtf.cool.until.{}", slot)
+                                                               : std::format("mtf.preset.{}.cool.{}", presetName, slot);
+                        ReadFloat(form, persistKey, [out, join, i](float v) {
+                            out->slots[i].persistUntil = v;
+                            join->Arrive();
+                        });
+                        ReadFloat(form, coolKey, [out, join, i](float v) {
+                            out->slots[i].coolUntil = v;
+                            join->Arrive();
+                        });
+                    }
+                });
         });
     }
 

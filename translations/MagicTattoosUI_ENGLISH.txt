@@ -202,15 +202,32 @@ $MTFUI_Target_WithEffectsHelp	Also run the tier's effects (lights, sounds, spell
 $MTFUI_Target_Debug	Debug
 $MTFUI_Target_DebugHelp	Inspects the open preset on the current target: lights the winning tier, opens the Activity panel with live condition and effect state, and turns off live preview while it runs.
 $MTFUI_Activity_NoPreset	Open a preset to inspect it.
-$MTFUI_Activity_Help	Live pass/fail for this actor and preset only. Conditions use the editor's current values (including unsaved edits). Effects on the winning tier show as Active.
+$MTFUI_Activity_Help	Live pass/fail for this actor and preset only. Conditions use the editor's current values (including unsaved edits). Persist and cooldown timers come from MTF. Effects on the winning tier show as Active. Click a row or Edit to open that tier.
 $MTFUI_Activity_NotApplied	(not applied)
 $MTFUI_Activity_NotAppliedTip	This preset is not on the target. The lit tier and pass/fail are from evaluating conditions now, not from MTF's stored tier.
-$MTFUI_Activity_TierUnknown	…
-$MTFUI_Activity_Waiting	Reading conditions…
+$MTFUI_Activity_TierUnknown	...
+$MTFUI_Activity_Waiting	Reading conditions...
 $MTFUI_Activity_CondsMet	Conditions pass
 $MTFUI_Activity_CondsFail	Conditions fail
 $MTFUI_Activity_Pass	Pass
 $MTFUI_Activity_Fail	Fail
+$MTFUI_Activity_Missing	Missing
+$MTFUI_Activity_Disabled	Disabled
+$MTFUI_Activity_NeedsAtLeast	needs >=
+$MTFUI_Activity_NeedsAtMost	needs <=
+$MTFUI_Activity_ReasonConditions	Winning because conditions match
+$MTFUI_Activity_ReasonPersist	Winning because persist is holding this tier
+$MTFUI_Activity_ReasonPersistLocked	Winning because persist is locked (higher tiers cannot interrupt)
+$MTFUI_Activity_ReasonDefault	Default - no configured tier matches
+$MTFUI_Activity_ReasonUnknown	Winning tier from MTF (reason unclear)
+$MTFUI_Activity_EvalDiffers	Live eval would pick {0}
+$MTFUI_Activity_EvalDiffersTip	MTF's stored tier differs from a fresh conditions+timer eval. Common while persist or cooldown is settling, or with unsaved editor edits.
+$MTFUI_Activity_InPersist	Held by persist ({0} left, {1})
+$MTFUI_Activity_InCool	Blocked by cooldown ({0} left)
+$MTFUI_Activity_Locked	locked
+$MTFUI_Activity_Interruptible	interruptible
+$MTFUI_Activity_Edit	Edit
+$MTFUI_Activity_EditTip	Open this tier in the editor
 $MTFUI_Activity_DefaultFallback	Fallback when no tier matches
 $MTFUI_Activity_NoEffects	No effects
 $MTFUI_Activity_EffectActive	Active

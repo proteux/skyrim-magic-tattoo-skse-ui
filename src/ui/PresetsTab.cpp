@@ -414,7 +414,8 @@ namespace mtfui::ui {
                 ImDrawListManager::AddRectFilled(dl, start, end, GetColorU32(fill), 4.0f, 0);
                 ImDrawListManager::AddRect(dl, start, end, GetColorU32(kAccent), 4.0f, 0, 2.0f);
             }
-            if (Selectable("##row", app.ed.slot == i || debugLit, 0, ImVec2{ width, rowH })) {
+            // Winning fill is separate from selection so editing another tier stays clear in Debug.
+            if (Selectable("##row", app.ed.slot == i, 0, ImVec2{ width, rowH })) {
                 app.ed.slot = i;
             }
             if (i > 0 && BeginDragDropSource()) {

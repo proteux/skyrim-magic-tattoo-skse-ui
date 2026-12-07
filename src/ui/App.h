@@ -76,17 +76,31 @@ namespace mtfui::ui {
         bool DebugInspecting() const { return debugInspect; }
         // Winning tier for the open preset on the target while Debug is on; -1 when unknown.
         int DebugActiveTier() const { return debugActiveTier_; }
+        // Eval-based winner (conditions + persist/cool); may differ from stored MTF tier.
+        int DebugEvalTier() const { return debugEvalTier_; }
+        enum class DebugWinKind { Unknown, Default, Conditions, Persist, PersistLocked };
+        DebugWinKind GetDebugWinKind() const { return debugWinKind_; }
         bool DebugPresetApplied() const { return debugPresetApplied_; }
         const std::vector<std::string>& DebugLog() const { return debugLog_; }
-        // Per configured slot: condition pass flags (parallel to Slot::conditions) and AND/OR result.
+        enum class DebugCondStatus { Fail, Pass, Missing, Disabled };
+        // Per configured slot: condition results and persist/cool state.
         struct DebugSlotState {
             int slot = 0;
             std::vector<bool> condPass;
+            std::vector<DebugCondStatus> condStatus;
+            std::vector<bool> condHasLive;
+            std::vector<float> condLivePercent;
             bool condsMet = false;
+            bool inPersist = false;
+            bool inCool = false;
+            float persistMinsLeft = 0.0f;
+            float coolMinsLeft = 0.0f;
         };
         const std::vector<DebugSlotState>& DebugSlots() const { return debugSlots_; }
         void SetDebugInspect(bool on);
         void ClearDebugLog();
+        // Selects the tier and opens the tier editor on the given tab.
+        void FocusTier(int slot, model::LintTab tab);
 
         // Tattoos tab in "pick for this tier" mode.
         bool picking = false;
@@ -255,6 +269,8 @@ namespace mtfui::ui {
         void RetargetDebugCombo();
 
         int debugActiveTier_ = -1;
+        int debugEvalTier_ = -1;
+        DebugWinKind debugWinKind_ = DebugWinKind::Unknown;
         bool debugPresetApplied_ = false;
         std::vector<DebugSlotState> debugSlots_;
         std::vector<std::string> debugLog_;

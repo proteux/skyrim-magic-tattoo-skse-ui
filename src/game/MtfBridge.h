@@ -88,7 +88,28 @@ namespace mtfui::game {
             std::string param2Str;
             std::string param3Str;
         };
-        void CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items, std::function<void(std::vector<bool>)> done);
+        // Pass/fail plus optional live ActorValue % for known mtf.attributes thresholds.
+        struct CondCheckResult {
+            bool pass = false;
+            bool hasLivePercent = false;
+            float livePercent = 0.0f;
+        };
+        // Serialized so checks do not race on MTF's eval-param scratch.
+        void CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items,
+            std::function<void(std::vector<CondCheckResult>)> done);
+        // Persist/cool until game-times for the listed slots. playerLive uses the MCM quest keys;
+        // otherwise the per-(actor, preset, slot) StorageUtil keys.
+        struct SlotTimer {
+            int slot = 0;
+            float persistUntil = 0.0f;
+            float coolUntil = 0.0f;
+        };
+        struct TimerSnapshot {
+            float now = 0.0f;
+            std::vector<SlotTimer> slots;
+        };
+        void ReadSlotTimers(RE::FormID actor, const std::string& presetName, std::vector<int> slots, bool playerLive,
+            std::function<void(TimerSnapshot)> done);
 
         // Presets the live preview took off an actor, stored on the actor with StorageUtil so the list lives in the
         // save: a save made mid-preview gets them back on load, and older saves never see the list.

@@ -4,9 +4,58 @@
 
 #include "game/MtfBridge.h"
 #include "model/Describe.h"
+#include "model/Gradient.h"
 
 namespace mtfui::ui {
     using namespace ImGuiMCP;
+
+    namespace {
+        const char* WinReasonText(App::DebugWinKind reason) {
+            switch (reason) {
+                case App::DebugWinKind::Conditions: return T("$MTFUI_Activity_ReasonConditions");
+                case App::DebugWinKind::Persist: return T("$MTFUI_Activity_ReasonPersist");
+                case App::DebugWinKind::PersistLocked: return T("$MTFUI_Activity_ReasonPersistLocked");
+                case App::DebugWinKind::Default: return T("$MTFUI_Activity_ReasonDefault");
+                default: return T("$MTFUI_Activity_ReasonUnknown");
+            }
+        }
+
+        const char* CondStatusText(App::DebugCondStatus status) {
+            switch (status) {
+                case App::DebugCondStatus::Pass: return T("$MTFUI_Activity_Pass");
+                case App::DebugCondStatus::Missing: return T("$MTFUI_Activity_Missing");
+                case App::DebugCondStatus::Disabled: return T("$MTFUI_Activity_Disabled");
+                default: return T("$MTFUI_Activity_Fail");
+            }
+        }
+
+        ImVec4 CondStatusColor(App::DebugCondStatus status) {
+            switch (status) {
+                case App::DebugCondStatus::Pass: return kGood;
+                case App::DebugCondStatus::Missing:
+                case App::DebugCondStatus::Disabled: return kWarn;
+                default: return kError;
+            }
+        }
+
+        std::string FormatMins(float mins) {
+            if (mins >= 60.0f) {
+                return std::format("{:.1f} h", mins / 60.0f);
+            }
+            if (mins >= 1.0f) {
+                return std::format("{:.1f} min", mins);
+            }
+            return std::format("{:.0f} s", mins * 60.0f);
+        }
+
+        std::string LiveVsThreshold(const App& app, const model::ConditionItem& cond, float live) {
+            const auto* entry = app.cat.FindCondition(cond.pluginId);
+            const int threshold = static_cast<int>(model::ParamInt(cond.param));
+            const bool below = entry && model::IsBelowCondition(*entry);
+            return std::format("{:.0f}% · {} {}", live, below ? T("$MTFUI_Activity_NeedsAtMost") : T("$MTFUI_Activity_NeedsAtLeast"),
+                threshold);
+        }
+    }
 
     void DrawActivityPanel(App& app) {
         if (!app.HasPreset()) {
@@ -21,6 +70,7 @@ namespace mtfui::ui {
         auto& p = app.Preset();
         const std::string display = p.displayName.empty() ? p.name : p.displayName;
         const int winning = app.DebugActiveTier();
+        const int evalTier = app.DebugEvalTier();
         const std::string tierLabel = winning < 0 ? std::string(T("$MTFUI_Activity_TierUnknown"))
                                                  : (winning == 0 ? std::string(T("$MTFUI_Tier_Default")) : std::to_string(winning));
         TextUnformatted(std::format("{} - {} - {}", app.targetName, tierLabel, display).c_str());
@@ -32,6 +82,18 @@ namespace mtfui::ui {
             }
         }
         HelpMarker(T("$MTFUI_Activity_Help"));
+
+        if (winning >= 0) {
+            TextDisabled("%s", WinReasonText(app.GetDebugWinKind()));
+        }
+        if (evalTier >= 0 && evalTier != winning) {
+            const std::string evalLabel =
+                evalTier == 0 ? std::string(T("$MTFUI_Tier_Default")) : std::to_string(evalTier);
+            TextColored(kWarn, "%s", TF("$MTFUI_Activity_EvalDiffers", evalLabel).c_str());
+            if (IsItemHovered()) {
+                SetTooltip("%s", T("$MTFUI_Activity_EvalDiffersTip"));
+            }
+        }
 
         Separator();
         BeginChild("##activity_states", ImVec2{ 0, -GetFrameHeightWithSpacing() * 6.0f }, ImGuiChildFlags_None);
@@ -45,28 +107,65 @@ namespace mtfui::ui {
             }
             const auto& slot = p.slots[st.slot];
             const bool active = st.slot == winning;
+            PushID(st.slot);
             const std::string title = st.slot == 0 ? T("$MTFUI_Tier_Default") : TF("$MTFUI_Tiers_RowTitle", st.slot, model::SlotLabel(p, st.slot));
             if (active) {
                 PushStyleColor(ImGuiCol_Text, kAccent);
             }
-            const bool open = CollapsingHeader((title + "###slot" + std::to_string(st.slot)).c_str(),
-                active ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+            const bool open = CollapsingHeader((title + "###slot").c_str(), active ? ImGuiTreeNodeFlags_DefaultOpen : 0);
             if (active) {
                 PopStyleColor();
             }
             if (!open) {
+                PopID();
                 continue;
             }
+            if (SmallButton(T("$MTFUI_Activity_Edit"))) {
+                app.FocusTier(st.slot, st.slot == 0 ? model::LintTab::Look : model::LintTab::Condition);
+            }
+            if (IsItemHovered()) {
+                SetTooltip("%s", T("$MTFUI_Activity_EditTip"));
+            }
             if (st.slot > 0) {
+                if (st.inPersist) {
+                    BeginGroup();
+                    TextColored(kAccent, "%s",
+                        TF("$MTFUI_Activity_InPersist", FormatMins(st.persistMinsLeft),
+                            slot.allowOverride == 0 ? T("$MTFUI_Activity_Locked") : T("$MTFUI_Activity_Interruptible"))
+                            .c_str());
+                    EndGroup();
+                    if (IsItemClicked()) {
+                        app.FocusTier(st.slot, model::LintTab::Timing);
+                    }
+                }
+                if (st.inCool) {
+                    BeginGroup();
+                    TextColored(kWarn, "%s", TF("$MTFUI_Activity_InCool", FormatMins(st.coolMinsLeft)).c_str());
+                    EndGroup();
+                    if (IsItemClicked()) {
+                        app.FocusTier(st.slot, model::LintTab::Timing);
+                    }
+                }
                 TextDisabled("%s", st.condsMet ? T("$MTFUI_Activity_CondsMet") : T("$MTFUI_Activity_CondsFail"));
                 for (std::size_t c = 0; c < slot.conditions.size() && c < st.condPass.size(); ++c) {
                     if (slot.conditions[c].pluginId.empty()) {
                         continue;
                     }
-                    const bool pass = st.condPass[c];
-                    TextColored(pass ? kGood : kError, "%s", pass ? T("$MTFUI_Activity_Pass") : T("$MTFUI_Activity_Fail"));
+                    PushID(static_cast<int>(c));
+                    const auto status = c < st.condStatus.size() ? st.condStatus[c] : App::DebugCondStatus::Fail;
+                    BeginGroup();
+                    TextColored(CondStatusColor(status), "%s", CondStatusText(status));
                     SameLine();
                     TextUnformatted(model::DescribeCondition(app.cat, slot.conditions[c]).c_str());
+                    if (c < st.condHasLive.size() && st.condHasLive[c]) {
+                        SameLine();
+                        TextDisabled("(%s)", LiveVsThreshold(app, slot.conditions[c], st.condLivePercent[c]).c_str());
+                    }
+                    EndGroup();
+                    if (IsItemClicked()) {
+                        app.FocusTier(st.slot, model::LintTab::Condition);
+                    }
+                    PopID();
                 }
             } else {
                 TextDisabled("%s", T("$MTFUI_Activity_DefaultFallback"));
@@ -74,8 +173,11 @@ namespace mtfui::ui {
             if (slot.effects.empty()) {
                 TextDisabled("%s", T("$MTFUI_Activity_NoEffects"));
             } else {
-                for (const auto& fx : slot.effects) {
+                for (std::size_t e = 0; e < slot.effects.size(); ++e) {
+                    const auto& fx = slot.effects[e];
+                    PushID(static_cast<int>(e) + 1000);
                     const bool fxActive = active && winning >= 0;
+                    BeginGroup();
                     TextColored(fxActive ? kGood : kMuted, "%s", fxActive ? T("$MTFUI_Activity_EffectActive") : T("$MTFUI_Activity_EffectIdle"));
                     SameLine();
                     TextUnformatted(model::DescribeEffect(app.cat, fx).c_str());
@@ -83,8 +185,14 @@ namespace mtfui::ui {
                         SameLine();
                         TextDisabled("%s", T("$MTFUI_Activity_Burst"));
                     }
+                    EndGroup();
+                    if (IsItemClicked()) {
+                        app.FocusTier(st.slot, model::LintTab::Effects);
+                    }
+                    PopID();
                 }
             }
+            PopID();
         }
         EndChild();
 
