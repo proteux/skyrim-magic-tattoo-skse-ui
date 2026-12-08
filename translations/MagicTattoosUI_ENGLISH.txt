@@ -232,7 +232,28 @@ $MTFUI_Activity_DefaultFallback	Fallback when no tier matches
 $MTFUI_Activity_NoEffects	No effects
 $MTFUI_Activity_EffectActive	Active
 $MTFUI_Activity_EffectIdle	Idle
+$MTFUI_Activity_EffectGated	Gated
 $MTFUI_Activity_Burst	(burst)
+$MTFUI_Activity_AuraIdleTier	Cloak runtime idle (tier not winning)
+$MTFUI_Activity_AuraNotArmed	Not armed on this actor (MTF has not set the cloak flag)
+$MTFUI_Activity_AuraNotArmedTip	Tier may look active in the editor, but MTF never applied the cloak to this target. Apply the preset, or check that effects are enabled for applied presets.
+$MTFUI_Activity_AuraArmed	Armed: {0} dmg/s, {1} ft radius
+$MTFUI_Activity_AuraNoMgef	Outer cloak spell is not on the actor right now
+$MTFUI_Activity_AuraNoMgefTip	MTF queues a deferred apply. If this stays missing, the cast queue may not be draining (mtf.magic OnUpdate).
+$MTFUI_Activity_AuraNotInCombat	MTF cloak gated: not in combat
+$MTFUI_Activity_AuraNotInCombatTip	This is MTF's built-in Flame/Frost/Lightning Cloak — it only damages while in combat. For out-of-combat damage use Cast an aura from the Skyrim connector (Targets Everyone/Allies/Enemies). Gate the tier with a combat.in condition if you want combat-only.
+$MTFUI_Activity_AuraNoHostiles	No hostiles in range ({0} other actor(s) nearby)
+$MTFUI_Activity_AuraNoHostilesTip	MTF cloak damage only hits actors hostile to the source. Training dummies and friendly NPCs are ignored even when they are inside the radius.
+$MTFUI_Activity_AuraHitting	Damaging {0} hostile(s); nearest {1} ft
+$MTFUI_Activity_SpellAuraIdleTier	Cast an aura idle (tier not winning)
+$MTFUI_Activity_SpellAuraNotArmed	Not armed on this actor (Cast an aura / Cast a spell has not claimed)
+$MTFUI_Activity_SpellAuraNotArmedTip	Apply the preset, or check that the Skyrim connector is registered and the effect key is proteux-mtf.skyrim:spell.aura.
+$MTFUI_Activity_SpellCastArmed	Cast a spell armed ({0})
+$MTFUI_Activity_SpellAuraArmed	Cast an aura armed: {0}, {1} m, Targets {2}
+$MTFUI_Activity_SpellAuraNoCombatGate	No combat gate — use a combat.in condition on the tier if you want that
+$MTFUI_Activity_SpellAuraNoMatch	No Targets match in range ({0} nearby; filter {1})
+$MTFUI_Activity_SpellAuraNoMatchTip	Cast an aura never requires combat. Default Targets is Allies (Ally/Friend faction). Enemy/Rival training dummies need Targets Enemies; Neutral dummies need Everyone.
+$MTFUI_Activity_SpellAuraHitting	Hitting {0} match(es); nearest {1} m
 $MTFUI_Activity_Log	Tier changes
 $MTFUI_Activity_ClearLog	Clear
 $MTFUI_Activity_LogEmpty	No tier changes yet for this actor and preset.

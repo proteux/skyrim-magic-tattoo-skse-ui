@@ -97,6 +97,7 @@ namespace mtfui::ui {
             float coolMinsLeft = 0.0f;
         };
         const std::vector<DebugSlotState>& DebugSlots() const { return debugSlots_; }
+        const game::MtfBridge::AuraRuntime& DebugAuras() const { return debugAuras_; }
         void SetDebugInspect(bool on);
         void ClearDebugLog();
         // Selects the tier and opens the tier editor on the given tab.
@@ -273,6 +274,7 @@ namespace mtfui::ui {
         DebugWinKind debugWinKind_ = DebugWinKind::Unknown;
         bool debugPresetApplied_ = false;
         std::vector<DebugSlotState> debugSlots_;
+        game::MtfBridge::AuraRuntime debugAuras_;
         std::vector<std::string> debugLog_;
         int debugLastTier_ = -2;  // last logged tier; -2 = none yet
         RE::FormID debugComboActor_ = 0;

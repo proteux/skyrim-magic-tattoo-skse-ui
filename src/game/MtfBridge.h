@@ -111,6 +111,46 @@ namespace mtfui::game {
         void ReadSlotTimers(RE::FormID actor, const std::string& presetName, std::vector<int> slots, bool playerLive,
             std::function<void(TimerSnapshot)> done);
 
+        // Cloak runtime for MTF's built-in mtf.magic flame/frost/lightning cloaks.
+        // Those cloaks hard-gate on IsInCombat (use Cast an aura from the Skyrim connector for out-of-combat).
+        struct CloakRuntime {
+            bool armed = false;  // mtf.shift.*.active
+            float damage = 0.0f;
+            float radiusFt = 0.0f;
+            bool effectOnActor = false;  // outer cloak MGEF currently on the actor
+            int hostilesInRadius = 0;
+            int actorsInRadius = 0;
+            float nearestHostileFt = -1.0f;
+            float nearestActorFt = -1.0f;
+        };
+        // Cast an aura / Cast a spell from proteux-mtf.skyrim (no combat gate; Targets filter decides).
+        struct SpellAuraRuntime {
+            int slot = -1;
+            int effectIdx = -1;
+            bool castNotAura = false;  // spell.cast vs spell.aura
+            bool armed = false;
+            std::string spellText;
+            std::string filter;  // everyone / allies / enemies (aura only)
+            float radiusM = 0.0f;
+            int matchingInRadius = 0;
+            int actorsInRadius = 0;
+            float nearestMatchM = -1.0f;
+        };
+        struct AuraRuntime {
+            bool inCombat = false;
+            CloakRuntime flame;
+            CloakRuntime frost;
+            CloakRuntime lightning;
+            std::vector<SpellAuraRuntime> spellAuras;
+        };
+        struct SpellAuraQuery {
+            int slot = 0;
+            int effectIdx = 0;
+            bool castNotAura = false;
+        };
+        void ReadAuraRuntime(RE::FormID actor, std::vector<SpellAuraQuery> spellQueries,
+            std::function<void(AuraRuntime)> done);
+
         // Presets the live preview took off an actor, stored on the actor with StorageUtil so the list lives in the
         // save: a save made mid-preview gets them back on load, and older saves never see the list.
         void WriteSuspended(RE::FormID actor, std::vector<std::string> names, std::function<void()> done = {});

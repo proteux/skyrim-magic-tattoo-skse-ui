@@ -362,6 +362,7 @@ namespace mtfui::ui {
             debugWinKind_ = DebugWinKind::Unknown;
             debugPresetApplied_ = false;
             debugSlots_.clear();
+            debugAuras_ = {};
             // Persist restored preview preference; do not save while Debug forced preview off.
             SaveSettings();
         }
@@ -389,6 +390,7 @@ namespace mtfui::ui {
         debugWinKind_ = DebugWinKind::Unknown;
         debugPresetApplied_ = false;
         debugSlots_.clear();
+        debugAuras_ = {};
         debugLog_.clear();
         debugPollBusy_ = false;
         debugLastPoll_ = 0.0;
@@ -450,11 +452,12 @@ namespace mtfui::ui {
 
         auto finish = [this, actor, actorLabel, display, nameForStored, slotsCopy = p.slots](
                           int storedTier, std::vector<game::MtfBridge::CondCheckResult> results,
-                          game::MtfBridge::TimerSnapshot timers) {
+                          game::MtfBridge::TimerSnapshot timers, game::MtfBridge::AuraRuntime auras) {
             if (!debugInspect || actor != targetId) {
                 debugPollBusy_ = false;
                 return;
             }
+            debugAuras_ = std::move(auras);
             std::map<int, const game::MtfBridge::SlotTimer*> timerBySlot;
             for (const auto& t : timers.slots) {
                 timerBySlot[t.slot] = &t;
@@ -628,14 +631,38 @@ namespace mtfui::ui {
         auto afterTier = [this, actor, nameForStored, playerLive, timerSlots, items = std::move(items), finish](int tier) mutable {
             auto afterConds = [this, actor, nameForStored, playerLive, timerSlots, finish, tier](
                                   std::vector<game::MtfBridge::CondCheckResult> results) mutable {
+                auto afterTimers = [this, actor, finish, tier, results = std::move(results)](
+                                       game::MtfBridge::TimerSnapshot timers) mutable {
+                    std::vector<game::MtfBridge::SpellAuraQuery> spellQueries;
+                    if (HasPreset()) {
+                        const auto& slots = Preset().slots;
+                        for (int s = 0; s < static_cast<int>(slots.size()); ++s) {
+                            const auto& slot = slots[s];
+                            if (s > 0 && !slot.Configured()) {
+                                continue;
+                            }
+                            for (int e = 0; e < static_cast<int>(slot.effects.size()); ++e) {
+                                const auto [plugin, id] = model::SplitKey(slot.effects[e].key);
+                                if (!model::IEquals(plugin, "proteux-mtf.skyrim")) {
+                                    continue;
+                                }
+                                if (model::IEquals(id, "spell.aura") || model::IEquals(id, "spell.cast")) {
+                                    spellQueries.push_back({ s, e, model::IEquals(id, "spell.cast") });
+                                }
+                            }
+                        }
+                    }
+                    game::MtfBridge::Get().ReadAuraRuntime(actor, std::move(spellQueries),
+                        [finish, tier, results = std::move(results), timers = std::move(timers)](
+                            game::MtfBridge::AuraRuntime auras) mutable {
+                            finish(tier, std::move(results), std::move(timers), std::move(auras));
+                        });
+                };
                 if (timerSlots.empty() || nameForStored.empty()) {
-                    finish(tier, std::move(results), {});
+                    afterTimers({});
                     return;
                 }
-                game::MtfBridge::Get().ReadSlotTimers(actor, nameForStored, timerSlots, playerLive,
-                    [finish, tier, results = std::move(results)](game::MtfBridge::TimerSnapshot timers) mutable {
-                        finish(tier, std::move(results), std::move(timers));
-                    });
+                game::MtfBridge::Get().ReadSlotTimers(actor, nameForStored, timerSlots, playerLive, std::move(afterTimers));
             };
             if (items.empty()) {
                 afterConds({});
