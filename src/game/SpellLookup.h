@@ -4,7 +4,7 @@
 
 namespace mtfui::game {
     // Why a spell suits being applied straight to actors poorly, whatever the tattoo effect.
-    enum class SpellCaveat { None, Summon, Corpse, CasterOnly, Ward };
+    enum class SpellCaveat { None, Summon, Corpse, CasterOnly, Ward, Spellbook };
 
     struct SpellEffectInfo {
         std::string name;
@@ -29,14 +29,16 @@ namespace mtfui::game {
         RE::FormID formId = 0;
     };
 
-    // Every castable spell in the load order, for the spell picker. Built once the game's data has loaded; spells
-    // never change while the game runs.
+    // Every castable spell in the load order, for the spell picker. Built once the game's data has loaded. After
+    // that only Magic Tattoos Spellbook's entries change, on the UI thread.
     class SpellLookup {
     public:
         static SpellLookup& Get();
 
         // Game thread, at kDataLoaded. Also hands the model its name lookup.
         void OnDataLoaded();
+        // Game thread, whenever Spellbook's records change: rereads their names, schools, costs and cast types.
+        void RefreshSpellbook();
         bool Ready() const { return ready_; }
         const std::vector<SpellEntry>& All() const { return spells_; }
         const SpellEntry* Find(std::string_view value) const;
@@ -45,6 +47,8 @@ namespace mtfui::game {
         void ReadKnown(std::function<void(std::unordered_set<RE::FormID>)> done) const;
 
     private:
+        void Index();  // sorts spells_ by name and rebuilds byValue_
+
         bool ready_ = false;
         std::vector<SpellEntry> spells_;
         std::unordered_map<std::string, std::size_t> byValue_;  // normalized value to index

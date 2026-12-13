@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	All plugins
 $MTFUI_Lookup_KnownOnly	Known by player
 $MTFUI_Lookup_KnownOnlyTip	Only spells the player knows. Needs a loaded game.
 $MTFUI_Lookup_ShowAwkward	Show awkward spells
-$MTFUI_Lookup_ShowAwkwardTip	Wards, summons, bound weapons, caster-only spells (Telekinesis, Candlelight), and corpse spells. Hidden by default because they do little or the wrong thing from a tattoo.
+$MTFUI_Lookup_ShowAwkwardTip	Wards, summons, bound weapons, caster-only spells (Telekinesis, Candlelight), and corpse spells. Hidden by default because they do little or the wrong thing from a tattoo. Also lists the Magic Tattoos Spellbook spells you have learned, which can loop.
 $MTFUI_Lookup_Reading	Reading the player's spells...
 $MTFUI_Lookup_NoMatch	No spells match
 $MTFUI_Lookup_Count	{} spells
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Summons and bound weapons are made to come from their
 $MTFUI_Lookup_CaveatCorpse	Made for corpses, and tattoo effects only reach living actors.
 $MTFUI_Lookup_CaveatCasterOnly	Works through its caster's hands or surroundings, and does nothing when applied to an actor.
 $MTFUI_Lookup_CaveatWard	A ward only holds while it's being cast, so it flickers.
+$MTFUI_Lookup_CaveatSpellbook	Puts on or removes tattoos. If the tattoo it puts on leads back to this one, they can keep each other on and never wear off.
 $MTFUI_Lookup_TipSource	From {}
 $MTFUI_Severity_Error	Error
 $MTFUI_Severity_Warning	Warning

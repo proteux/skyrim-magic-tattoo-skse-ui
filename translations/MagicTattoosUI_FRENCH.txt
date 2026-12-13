@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	Tous les plugins
 $MTFUI_Lookup_KnownOnly	Connus du joueur
 $MTFUI_Lookup_KnownOnlyTip	Uniquement les sorts que le joueur connaît. Nécessite une partie chargée.
 $MTFUI_Lookup_ShowAwkward	Afficher les sorts peu pratiques
-$MTFUI_Lookup_ShowAwkwardTip	Protections, invocations, armes liées, sorts réservés au lanceur (Télékinésie, Lumière de bougie) et sorts pour cadavres. Masqués par défaut car ils font peu de chose, ou autre chose que prévu, depuis un tatouage.
+$MTFUI_Lookup_ShowAwkwardTip	Protections, invocations, armes liées, sorts réservés au lanceur (Télékinésie, Lumière de bougie) et sorts pour cadavres. Masqués par défaut car ils font peu de chose, ou autre chose que prévu, depuis un tatouage. Affiche aussi les sorts de Magic Tattoos Spellbook que vous avez appris, qui peuvent tourner en boucle.
 $MTFUI_Lookup_Reading	Lecture des sorts du joueur...
 $MTFUI_Lookup_NoMatch	Aucun sort correspondant
 $MTFUI_Lookup_Count	{} sorts
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Les invocations et les armes liées sont conçues pou
 $MTFUI_Lookup_CaveatCorpse	Conçu pour les cadavres, alors que les effets de tatouage n'atteignent que les acteurs vivants.
 $MTFUI_Lookup_CaveatCasterOnly	Agit par les mains ou l'environnement de son lanceur, et ne fait rien appliqué à un acteur.
 $MTFUI_Lookup_CaveatWard	Une protection ne tient que pendant son incantation, elle scintille donc.
+$MTFUI_Lookup_CaveatSpellbook	Pose ou retire des tatouages. Si le tatouage posé ramène à celui-ci, ils peuvent se maintenir l'un l'autre et ne jamais s'estomper.
 $MTFUI_Lookup_TipSource	De {}
 $MTFUI_Severity_Error	Erreur
 $MTFUI_Severity_Warning	Avertissement

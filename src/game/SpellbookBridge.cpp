@@ -2,6 +2,7 @@
 
 #include "game/MtfBridge.h"
 #include "game/Papyrus.h"
+#include "game/SpellLookup.h"
 #include "io/JsonStore.h"
 #include "io/Translations.h"
 
@@ -214,6 +215,7 @@ namespace mtfui::game {
             SetCasting(dispel_[d], config.dispel.cost, config.dispel.school);
             SetVisuals(dispel_[d], config.dispel.school, false, kDispelCast[d]);
         }
+        SpellLookup::Get().RefreshSpellbook();
     }
 
     KnownSpells SpellbookBridge::ReadKnownNow() const {

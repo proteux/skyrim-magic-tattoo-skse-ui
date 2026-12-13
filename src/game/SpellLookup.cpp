@@ -76,29 +76,16 @@ namespace mtfui::game {
             }
             return io::ToLower(std::string(plugin)) + "|" + std::to_string(n);
         }
-    }
 
-    SpellLookup& SpellLookup::Get() {
-        static SpellLookup instance;
-        return instance;
-    }
-
-    void SpellLookup::OnDataLoaded() {
-        auto* data = RE::TESDataHandler::GetSingleton();
-        if (!data) {
-            return;
-        }
-        spells_.clear();
-        byValue_.clear();
-        for (auto* spell : data->GetFormArray<RE::SpellItem>()) {
+        // Nothing for abilities, powers, nameless spells and the like. Game thread.
+        std::optional<SpellEntry> EntryOf(RE::SpellItem* spell) {
             if (!spell || spell->GetSpellType() != RE::MagicSystem::SpellType::kSpell || spell->effects.empty()) {
-                continue;
+                return std::nullopt;
             }
             const char* name = spell->GetFullName();
             auto* file = spell->GetFile(0);
-            // Spellbook's spells put presets on, so a tier casting one could keep putting its own preset back on.
-            if (!name || !*name || !file || _stricmp(std::string(file->GetFilename()).c_str(), kSpellbookPlugin) == 0) {
-                continue;
+            if (!name || !*name || !file) {
+                return std::nullopt;
             }
             SpellEntry e;
             e.name = name;
@@ -106,6 +93,14 @@ namespace mtfui::game {
             e.formId = spell->GetFormID();
             const auto local = file->IsLight() ? e.formId & 0xFFF : e.formId & 0xFFFFFF;
             e.value = std::format("{}|0x{:06X}", e.plugin, local);
+            if (_stricmp(e.plugin.c_str(), kSpellbookPlugin) == 0) {
+                // The decay timers are internal, and share their names with the spells that start them.
+                if (local >= SpellbookDecaySpell(0) && local < SpellbookDecaySpell(model::kSpellbookSlots)) {
+                    return std::nullopt;
+                }
+                // These put presets on, so a tier casting one can end up keeping its own preset on.
+                e.caveat = SpellCaveat::Spellbook;
+            }
             e.concentration = spell->GetCastingType() == RE::MagicSystem::CastingType::kConcentration;
             e.delivery = static_cast<int>(spell->GetDelivery());
             e.cost = static_cast<int>(std::lround(spell->CalculateMagickaCost(nullptr)));
@@ -138,12 +133,27 @@ namespace mtfui::game {
                 }
                 e.effects.push_back(std::move(info));
             }
-            spells_.push_back(std::move(e));
+            return e;
         }
-        std::ranges::stable_sort(spells_, [](const SpellEntry& a, const SpellEntry& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
-        for (std::size_t i = 0; i < spells_.size(); ++i) {
-            byValue_.emplace(Normalize(spells_[i].value), i);
+    }
+
+    SpellLookup& SpellLookup::Get() {
+        static SpellLookup instance;
+        return instance;
+    }
+
+    void SpellLookup::OnDataLoaded() {
+        auto* data = RE::TESDataHandler::GetSingleton();
+        if (!data) {
+            return;
         }
+        spells_.clear();
+        for (auto* spell : data->GetFormArray<RE::SpellItem>()) {
+            if (auto e = EntryOf(spell)) {
+                spells_.push_back(std::move(*e));
+            }
+        }
+        Index();
         ready_ = true;
         logger::info("Spell picker: {} spells", spells_.size());
 
@@ -159,6 +169,32 @@ namespace mtfui::game {
                 r.state = model::LookupState::Missing;
             }
             return r;
+        });
+    }
+
+    void SpellLookup::Index() {
+        std::ranges::stable_sort(spells_, [](const SpellEntry& a, const SpellEntry& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
+        byValue_.clear();
+        for (std::size_t i = 0; i < spells_.size(); ++i) {
+            byValue_.emplace(Normalize(spells_[i].value), i);
+        }
+    }
+
+    void SpellLookup::RefreshSpellbook() {
+        auto* data = RE::TESDataHandler::GetSingleton();
+        if (!data || !ready_) {
+            return;
+        }
+        std::vector<SpellEntry> fresh;
+        for (auto* spell : data->GetFormArray<RE::SpellItem>()) {
+            if (auto e = EntryOf(spell); e && e->caveat == SpellCaveat::Spellbook) {
+                fresh.push_back(std::move(*e));
+            }
+        }
+        MtfBridge::PostToUi([this, fresh = std::move(fresh)] {
+            std::erase_if(spells_, [](const SpellEntry& e) { return e.caveat == SpellCaveat::Spellbook; });
+            spells_.insert(spells_.end(), fresh.begin(), fresh.end());
+            Index();
         });
     }
 
@@ -180,12 +216,18 @@ namespace mtfui::game {
         if (!done) {
             return;
         }
-        MtfBridge::RunOnGame([this, session = MtfBridge::Session(), done = std::move(done)] {
+        // Copied here, since RefreshSpellbook can replace entries on the UI thread while the game thread reads.
+        std::vector<RE::FormID> ids;
+        ids.reserve(spells_.size());
+        for (const auto& e : spells_) {
+            ids.push_back(e.formId);
+        }
+        MtfBridge::RunOnGame([ids = std::move(ids), session = MtfBridge::Session(), done = std::move(done)] {
             std::unordered_set<RE::FormID> known;
             if (auto* player = RE::PlayerCharacter::GetSingleton()) {
-                for (const auto& e : spells_) {
-                    if (auto* spell = RE::TESForm::LookupByID<RE::SpellItem>(e.formId); spell && player->HasSpell(spell)) {
-                        known.insert(e.formId);
+                for (const auto id : ids) {
+                    if (auto* spell = RE::TESForm::LookupByID<RE::SpellItem>(id); spell && player->HasSpell(spell)) {
+                        known.insert(id);
                     }
                 }
             }

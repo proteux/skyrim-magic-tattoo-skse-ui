@@ -1,5 +1,10 @@
 # Changelog
 
+Version 1.9.5
+
+Change: the spell picker lists the Magic Tattoos Spellbook spells you've learned when Show awkward spells is on. They're marked with a warning, because two tattoos that cast each other can stay on forever.
+
+
 Version 1.8.32
 
 Fix: the General tab overlay slot map follows the current target, so yellow cells show overlays other mods drew on NPCs too (NFF Adventures scars/washes, RaceMenu paint, etc.). The start slider stays player-only.

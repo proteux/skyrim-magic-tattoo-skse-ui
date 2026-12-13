@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	Tutti i plugin
 $MTFUI_Lookup_KnownOnly	Conosciuti dal giocatore
 $MTFUI_Lookup_KnownOnlyTip	Solo gli incantesimi che il giocatore conosce. Richiede una partita caricata.
 $MTFUI_Lookup_ShowAwkward	Mostra incantesimi scomodi
-$MTFUI_Lookup_ShowAwkwardTip	Protezioni, evocazioni, armi vincolate, incantesimi solo per il lanciatore (Telecinesi, Luce di candela) e incantesimi per cadaveri. Nascosti di default perché da un tatuaggio fanno poco o la cosa sbagliata.
+$MTFUI_Lookup_ShowAwkwardTip	Protezioni, evocazioni, armi vincolate, incantesimi solo per il lanciatore (Telecinesi, Luce di candela) e incantesimi per cadaveri. Nascosti di default perché da un tatuaggio fanno poco o la cosa sbagliata. Mostra anche gli incantesimi di Magic Tattoos Spellbook che hai imparato, che possono entrare in un ciclo infinito.
 $MTFUI_Lookup_Reading	Lettura degli incantesimi del giocatore...
 $MTFUI_Lookup_NoMatch	Nessun incantesimo corrisponde
 $MTFUI_Lookup_Count	{} incantesimi
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Evocazioni e armi vincolate sono fatte per provenire 
 $MTFUI_Lookup_CaveatCorpse	Fatto per i cadaveri, e gli effetti dei tatuaggi raggiungono solo attori vivi.
 $MTFUI_Lookup_CaveatCasterOnly	Agisce tramite le mani o l'ambiente del lanciatore e non fa nulla se applicato a un attore.
 $MTFUI_Lookup_CaveatWard	Una protezione regge solo mentre viene lanciata, quindi sfarfalla.
+$MTFUI_Lookup_CaveatSpellbook	Applica o rimuove tatuaggi. Se il tatuaggio applicato riporta a questo, possono mantenersi a vicenda e non svanire mai.
 $MTFUI_Lookup_TipSource	Da {}
 $MTFUI_Severity_Error	Errore
 $MTFUI_Severity_Warning	Avviso

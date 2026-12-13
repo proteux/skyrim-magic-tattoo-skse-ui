@@ -20,7 +20,7 @@ namespace mtfui::ui {
             std::string pluginSearch;  // filter inside the plugin combo
             std::vector<std::string> plugins;  // unique filenames from SpellLookup::All()
             bool knownOnly = true;
-            bool showAwkward = false;  // wards, summons, caster-only, corpse
+            bool showAwkward = false;  // wards, summons, caster-only, corpse, learned Spellbook spells
             bool reading = false;
             std::optional<std::unordered_set<RE::FormID>> known;
             std::vector<std::size_t> order;  // indices into SpellLookup::All(), in the table's sort order
@@ -88,6 +88,7 @@ namespace mtfui::ui {
                 case game::SpellCaveat::Corpse: return T("$MTFUI_Lookup_CaveatCorpse");
                 case game::SpellCaveat::CasterOnly: return T("$MTFUI_Lookup_CaveatCasterOnly");
                 case game::SpellCaveat::Ward: return T("$MTFUI_Lookup_CaveatWard");
+                case game::SpellCaveat::Spellbook: return T("$MTFUI_Lookup_CaveatSpellbook");
                 default: return nullptr;
             }
         }
@@ -208,8 +209,9 @@ namespace mtfui::ui {
                 st.search.clear();
                 st.known.reset();
                 st.reading = false;
+                st.order.clear();  // the list may have been refreshed since
                 RefreshPlugins(st, all);
-                if (st.knownOnly) {
+                if (st.knownOnly || st.showAwkward) {
                     RequestKnown(st);
                 }
                 SetKeyboardFocusHere();
@@ -263,7 +265,10 @@ namespace mtfui::ui {
                 EndTooltip();
             }
             SameLine();
-            Checkbox(T("$MTFUI_Lookup_ShowAwkward"), &st.showAwkward);
+            // Spellbook spells are only listed once learned, so this needs the player's spells too.
+            if (Checkbox(T("$MTFUI_Lookup_ShowAwkward"), &st.showAwkward) && st.showAwkward && !st.known && !st.reading) {
+                RequestKnown(st);
+            }
             if (BeginItemTooltip()) {
                 TextUnformatted(T("$MTFUI_Lookup_ShowAwkwardTip"));
                 EndTooltip();
@@ -301,6 +306,10 @@ namespace mtfui::ui {
                     }
                     // Keep a stored caveat spell visible as the selection even when the filter hides the rest.
                     if (!st.showAwkward && e.caveat != game::SpellCaveat::None && chosen != &e) {
+                        continue;
+                    }
+                    // Every cast type of all 20 slots is in the ESP, so list only the learned ones.
+                    if (e.caveat == game::SpellCaveat::Spellbook && chosen != &e && (!st.known || !st.known->contains(e.formId))) {
                         continue;
                     }
                     if (!st.search.empty()) {

@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	Todos los plugins
 $MTFUI_Lookup_KnownOnly	Conocidos por el jugador
 $MTFUI_Lookup_KnownOnlyTip	Solo los hechizos que el jugador conoce. Necesita una partida cargada.
 $MTFUI_Lookup_ShowAwkward	Mostrar hechizos incómodos
-$MTFUI_Lookup_ShowAwkwardTip	Guardas, invocaciones, armas vinculadas, hechizos solo para el lanzador (Telequinesis, Luz de vela) y hechizos para cadáveres. Ocultos por defecto porque, desde un tatuaje, hacen poco o lo que no toca.
+$MTFUI_Lookup_ShowAwkwardTip	Guardas, invocaciones, armas vinculadas, hechizos solo para el lanzador (Telequinesis, Luz de vela) y hechizos para cadáveres. Ocultos por defecto porque, desde un tatuaje, hacen poco o lo que no toca. También muestra los hechizos de Magic Tattoos Spellbook que has aprendido, que pueden entrar en bucle.
 $MTFUI_Lookup_Reading	Leyendo los hechizos del jugador...
 $MTFUI_Lookup_NoMatch	Ningún hechizo coincide
 $MTFUI_Lookup_Count	{} hechizos
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Las invocaciones y las armas vinculadas están hechas
 $MTFUI_Lookup_CaveatCorpse	Hecho para cadáveres, y los efectos de los tatuajes solo llegan a actores vivos.
 $MTFUI_Lookup_CaveatCasterOnly	Funciona a través de las manos o del entorno de su lanzador, y no hace nada al aplicarse a un actor.
 $MTFUI_Lookup_CaveatWard	Una guarda solo aguanta mientras se lanza, así que parpadea.
+$MTFUI_Lookup_CaveatSpellbook	Pone o quita tatuajes. Si el tatuaje que pone lleva de vuelta a este, pueden mantenerse el uno al otro y no desaparecer nunca.
 $MTFUI_Lookup_TipSource	De {}
 $MTFUI_Severity_Error	Error
 $MTFUI_Severity_Warning	Advertencia
