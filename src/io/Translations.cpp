@@ -224,6 +224,12 @@ namespace mtfui::io {
                 return "-";
             case 0x2026:
                 return "...";
+            case 0x2264:  // ≤
+                return "<=";
+            case 0x2265:  // ≥
+                return ">=";
+            case 0x2192:  // →
+                return "->";
             default:
                 return {};
         }

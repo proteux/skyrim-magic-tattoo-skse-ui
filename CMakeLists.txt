@@ -75,6 +75,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/ui/PluginsTab.cpp
         src/ui/SpellsTab.cpp
         src/ui/TargetBar.cpp
+        src/ui/ActivityPanel.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/generated/Translations.rc"
 )
 target_include_directories(${PROJECT_NAME} PRIVATE src include "${CMAKE_CURRENT_BINARY_DIR}/generated")

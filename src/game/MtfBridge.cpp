@@ -745,6 +745,402 @@ namespace mtfui::game {
         });
     }
 
+    void MtfBridge::ReadPresetTier(RE::FormID actor, const std::string& presetName, std::function<void(int)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, presetName, done = std::move(done)]() mutable {
+            auto* a = ActorFor(actor);
+            if (!a || !quest_ || presetName.empty()) {
+                PostToUi([done] { done(-1); });
+                return;
+            }
+            const bool tryPlayer =
+                actor == 0x14 && !snap_.mcmEditing.empty() && model::IEquals(snap_.mcmEditing, presetName);
+            CallMethod(
+                quest_, kMainQuestScript, "_getActorPresetTier",
+                [this, tryPlayer, done](const RE::BSScript::Variable& r) mutable {
+                    const int stored = r.IsInt() ? r.GetSInt() : -1;
+                    if (stored >= 0 || !tryPlayer || !quest_) {
+                        PostToUi([done, stored] { done(stored); });
+                        return;
+                    }
+                    CallMethod(
+                        quest_, kMainQuestScript, "GetCurrentTier",
+                        [done](const RE::BSScript::Variable& v) {
+                            const int tier = v.IsInt() ? v.GetSInt() : -1;
+                            PostToUi([done, tier] { done(tier); });
+                        });
+                },
+                std::move(a), RE::BSFixedString(presetName));
+        });
+    }
+
+    namespace {
+        // Mirrors MTF_Plugin_Base._avPercent for the attributes conditions we surface live.
+        std::optional<float> LiveAvPercent(RE::Actor* actor, const std::string& pluginId) {
+            if (!actor) {
+                return std::nullopt;
+            }
+            const auto [plugin, id] = model::SplitKey(pluginId);
+            if (!model::IEquals(plugin, "mtf.attributes")) {
+                return std::nullopt;
+            }
+            RE::ActorValue av = RE::ActorValue::kNone;
+            if (model::IEquals(id, "health") || model::IEquals(id, "health.below")) {
+                av = RE::ActorValue::kHealth;
+            } else if (model::IEquals(id, "magicka") || model::IEquals(id, "magicka.below")) {
+                av = RE::ActorValue::kMagicka;
+            } else if (model::IEquals(id, "stamina") || model::IEquals(id, "stamina.below")) {
+                av = RE::ActorValue::kStamina;
+            } else {
+                return std::nullopt;
+            }
+            auto* owner = actor->AsActorValueOwner();
+            if (!owner) {
+                return std::nullopt;
+            }
+            // Papyrus GetActorValueMax isn't on ActorValueOwner in CommonLib; permanent max is close enough for debug.
+            const float maxV = owner->GetPermanentActorValue(av);
+            if (maxV <= 0.0f) {
+                return std::nullopt;
+            }
+            return (owner->GetActorValue(av) / maxV) * 100.0f;
+        }
+
+        void ReadFloat(RE::TESForm* form, const std::string& key, std::function<void(float)> done) {
+            if (!form) {
+                done(0.0f);
+                return;
+            }
+            CallStatic(
+                "StorageUtil", "GetFloatValue",
+                [done = std::move(done)](const RE::BSScript::Variable& r) {
+                    done(r.IsFloat() ? r.GetFloat() : (r.IsInt() ? static_cast<float>(r.GetSInt()) : 0.0f));
+                },
+                form, RE::BSFixedString(key), 0.0f);
+        }
+    }
+
+    void MtfBridge::CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items,
+        std::function<void(std::vector<CondCheckResult>)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, items = std::move(items), done = std::move(done)]() mutable {
+            auto* a = ActorFor(actor);
+            if (!a || !quest_ || items.empty()) {
+                PostToUi([done, n = items.size()] {
+                    done(std::vector<CondCheckResult>(n));
+                });
+                return;
+            }
+            auto results = std::make_shared<std::vector<CondCheckResult>>(items.size());
+            auto next = std::make_shared<std::function<void(std::size_t)>>();
+            *next = [this, actor, items, results, next, done](std::size_t i) {
+                if (i >= items.size()) {
+                    auto out = *results;
+                    PostToUi([done, out] { done(out); });
+                    return;
+                }
+                const auto& item = items[i];
+                RE::Actor* subject = ActorFor(actor);
+                const auto live = LiveAvPercent(subject, item.pluginId);
+                CallMethod(
+                    quest_, kMainQuestScript, "_checkOneCond",
+                    [results, next, i, live](const RE::BSScript::Variable& r) {
+                        auto& row = (*results)[i];
+                        row.pass = r.IsBool() && r.GetBool();
+                        if (live) {
+                            row.hasLivePercent = true;
+                            row.livePercent = *live;
+                        }
+                        (*next)(i + 1);
+                    },
+                    std::move(subject), RE::BSFixedString(item.pluginId), item.param, item.param2, item.param3,
+                    RE::BSFixedString(item.paramStr), RE::BSFixedString(item.param2Str), RE::BSFixedString(item.param3Str));
+            };
+            (*next)(0);
+        });
+    }
+
+    void MtfBridge::ReadSlotTimers(RE::FormID actor, const std::string& presetName, std::vector<int> slots, bool playerLive,
+        std::function<void(TimerSnapshot)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([this, actor, presetName, slots = std::move(slots), playerLive, done = std::move(done)]() mutable {
+            TimerSnapshot empty;
+            empty.slots.reserve(slots.size());
+            for (int s : slots) {
+                empty.slots.push_back({ s, 0.0f, 0.0f });
+            }
+            if ((!playerLive && (presetName.empty() || !ActorFor(actor))) || (playerLive && !quest_) || slots.empty()) {
+                PostToUi([done, empty] { done(empty); });
+                return;
+            }
+            CallStatic(
+                "Utility", "GetCurrentGameTime",
+                [this, actor, presetName, slots, playerLive, done](const RE::BSScript::Variable& nowVar) mutable {
+                    const float now = nowVar.IsFloat() ? nowVar.GetFloat() : 0.0f;
+                    auto out = std::make_shared<TimerSnapshot>();
+                    out->now = now;
+                    out->slots.resize(slots.size());
+                    for (std::size_t i = 0; i < slots.size(); ++i) {
+                        out->slots[i].slot = slots[i];
+                    }
+                    // Two floats per slot (persist + cool).
+                    auto join = Join::Make(static_cast<int>(slots.size()) * 2, [done, out] {
+                        auto snap = *out;
+                        PostToUi([done, snap] { done(snap); });
+                    });
+                    RE::TESForm* form = playerLive ? static_cast<RE::TESForm*>(quest_) : static_cast<RE::TESForm*>(ActorFor(actor));
+                    for (std::size_t i = 0; i < slots.size(); ++i) {
+                        const int slot = slots[i];
+                        const std::string persistKey = playerLive ? std::format("mtf.cond.persistgt.{}", slot)
+                                                                  : std::format("mtf.preset.{}.persist.{}", presetName, slot);
+                        const std::string coolKey = playerLive ? std::format("mtf.cool.until.{}", slot)
+                                                               : std::format("mtf.preset.{}.cool.{}", presetName, slot);
+                        ReadFloat(form, persistKey, [out, join, i](float v) {
+                            out->slots[i].persistUntil = v;
+                            join->Arrive();
+                        });
+                        ReadFloat(form, coolKey, [out, join, i](float v) {
+                            out->slots[i].coolUntil = v;
+                            join->Arrive();
+                        });
+                    }
+                });
+        });
+    }
+
+    namespace {
+        constexpr const char* kMtfEsp = "MagicTattoosFramework.esp";
+        // Outer cloak spell local IDs from MTF_Plugin_Base resolvers.
+        constexpr RE::FormID kFlameCloakOuter = 0x847;
+        constexpr RE::FormID kFrostCloakOuter = 0x84B;
+        constexpr RE::FormID kLightningCloakOuter = 0x84F;
+
+        bool HasSpellEffect(RE::Actor* actor, RE::SpellItem* spell) {
+            if (!actor || !spell) {
+                return false;
+            }
+            auto* target = actor->AsMagicTarget();
+            if (!target) {
+                return false;
+            }
+            bool found = false;
+            target->VisitActiveEffects([&](RE::ActiveEffect* ae) {
+                if (ae && !ae->flags.any(RE::ActiveEffect::Flag::kInactive) && ae->spell == spell) {
+                    found = true;
+                    return RE::BSContainer::ForEachResult::kStop;
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            return found;
+        }
+
+        void FillCloakNearby(RE::Actor* src, MtfBridge::CloakRuntime& cloak) {
+            cloak.hostilesInRadius = 0;
+            cloak.actorsInRadius = 0;
+            cloak.nearestHostileFt = -1.0f;
+            cloak.nearestActorFt = -1.0f;
+            if (!src || cloak.radiusFt <= 0.0f) {
+                return;
+            }
+            const float radUnits = cloak.radiusFt * 21.336f;
+            auto* lists = RE::ProcessLists::GetSingleton();
+            if (!lists) {
+                return;
+            }
+            const auto origin = src->GetPosition();
+            lists->ForAllActors([&](RE::Actor* a) {
+                if (!a || a == src || a->IsDead()) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                const float d = origin.GetDistance(a->GetPosition());
+                if (!std::isfinite(d) || d > radUnits) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                ++cloak.actorsInRadius;
+                const float ft = d / 21.336f;
+                if (cloak.nearestActorFt < 0.0f || ft < cloak.nearestActorFt) {
+                    cloak.nearestActorFt = ft;
+                }
+                if (a->IsHostileToActor(src)) {
+                    ++cloak.hostilesInRadius;
+                    if (cloak.nearestHostileFt < 0.0f || ft < cloak.nearestHostileFt) {
+                        cloak.nearestHostileFt = ft;
+                    }
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        }
+
+        void ReadCloakFloats(RE::Actor* actor, const char* keyBase, MtfBridge::CloakRuntime* out, RE::SpellItem* outer,
+            std::shared_ptr<Join> join) {
+            ReadFloat(actor, std::string(keyBase) + ".active", [out, join](float v) {
+                out->armed = v > 0.5f;
+                join->Arrive();
+            });
+            ReadFloat(actor, keyBase, [out, join](float v) {
+                out->damage = v;
+                join->Arrive();
+            });
+            ReadFloat(actor, std::string(keyBase) + ".radius", [out, join](float v) {
+                out->radiusFt = v;
+                join->Arrive();
+            });
+            out->effectOnActor = HasSpellEffect(actor, outer);
+        }
+
+        void ReadString(RE::TESForm* form, const std::string& key, std::function<void(std::string)> done) {
+            if (!form) {
+                done({});
+                return;
+            }
+            CallStatic(
+                "StorageUtil", "GetStringValue",
+                [done = std::move(done)](const RE::BSScript::Variable& r) {
+                    done(r.IsString() ? std::string(r.GetString()) : std::string{});
+                },
+                form, RE::BSFixedString(key), RE::BSFixedString(""));
+        }
+
+        // Mirrors MTF_Plugin_Skyrim._auraFilterAllows / _isEnemyOf (no combat gate).
+        bool SpellAuraFilterAllows(RE::Actor* other, RE::Actor* wearer, const std::string& filter) {
+            if (!other || !wearer || other == wearer) {
+                return false;
+            }
+            if (model::IEquals(filter, "everyone")) {
+                return true;
+            }
+            const auto reaction = other->GetFactionReaction(wearer);
+            if (model::IEquals(filter, "enemies")) {
+                return other->IsHostileToActor(wearer) || reaction == RE::FIGHT_REACTION::kEnemy;
+            }
+            // allies (default): Ally or Friend
+            return reaction == RE::FIGHT_REACTION::kAlly || reaction == RE::FIGHT_REACTION::kFriend;
+        }
+
+        void FillSpellAuraNearby(RE::Actor* src, MtfBridge::SpellAuraRuntime& aura) {
+            aura.matchingInRadius = 0;
+            aura.actorsInRadius = 0;
+            aura.nearestMatchM = -1.0f;
+            if (!src || aura.radiusM <= 0.0f) {
+                return;
+            }
+            constexpr float kUnitsPerMetre = 70.0f;
+            const float radUnits = aura.radiusM * kUnitsPerMetre;
+            auto* lists = RE::ProcessLists::GetSingleton();
+            if (!lists) {
+                return;
+            }
+            const auto origin = src->GetPosition();
+            lists->ForAllActors([&](RE::Actor* a) {
+                if (!a || a == src || a->IsDead()) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                const float d = origin.GetDistance(a->GetPosition());
+                if (!std::isfinite(d) || d > radUnits) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                ++aura.actorsInRadius;
+                if (SpellAuraFilterAllows(a, src, aura.filter)) {
+                    ++aura.matchingInRadius;
+                    const float metres = d / kUnitsPerMetre;
+                    if (aura.nearestMatchM < 0.0f || metres < aura.nearestMatchM) {
+                        aura.nearestMatchM = metres;
+                    }
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        }
+    }
+
+    void MtfBridge::ReadAuraRuntime(RE::FormID actor, std::vector<SpellAuraQuery> spellQueries,
+        std::function<void(AuraRuntime)> done) {
+        if (!done) {
+            return;
+        }
+        done = Guarded(std::move(done));
+        RunOnGame([actor, spellQueries = std::move(spellQueries), done = std::move(done)]() mutable {
+            auto* a = ActorFor(actor);
+            AuraRuntime empty;
+            if (!a) {
+                PostToUi([done, empty] { done(empty); });
+                return;
+            }
+            auto* data = RE::TESDataHandler::GetSingleton();
+            auto* flameOuter = data ? data->LookupForm<RE::SpellItem>(kFlameCloakOuter, kMtfEsp) : nullptr;
+            auto* frostOuter = data ? data->LookupForm<RE::SpellItem>(kFrostCloakOuter, kMtfEsp) : nullptr;
+            auto* lightningOuter = data ? data->LookupForm<RE::SpellItem>(kLightningCloakOuter, kMtfEsp) : nullptr;
+
+            auto out = std::make_shared<AuraRuntime>();
+            out->inCombat = a->IsInCombat();
+            out->spellAuras.resize(spellQueries.size());
+            for (std::size_t i = 0; i < spellQueries.size(); ++i) {
+                out->spellAuras[i].slot = spellQueries[i].slot;
+                out->spellAuras[i].effectIdx = spellQueries[i].effectIdx;
+                out->spellAuras[i].castNotAura = spellQueries[i].castNotAura;
+            }
+            // 3 cloaks × 3 floats, plus spell text (+ radius + filter for auras).
+            int pending = 9;
+            for (const auto& q : spellQueries) {
+                pending += q.castNotAura ? 1 : 3;
+            }
+            auto join = Join::Make(pending, [actor, out, done] {
+                RE::Actor* src = ActorFor(actor);
+                if (src) {
+                    out->inCombat = src->IsInCombat();
+                    if (out->flame.armed) {
+                        FillCloakNearby(src, out->flame);
+                    }
+                    if (out->frost.armed) {
+                        FillCloakNearby(src, out->frost);
+                    }
+                    if (out->lightning.armed) {
+                        FillCloakNearby(src, out->lightning);
+                    }
+                    for (auto& aura : out->spellAuras) {
+                        if (aura.armed && !aura.castNotAura) {
+                            FillSpellAuraNearby(src, aura);
+                        }
+                    }
+                }
+                auto snap = *out;
+                PostToUi([done, snap] { done(snap); });
+            });
+            ReadCloakFloats(a, "mtf.shift.flameCloak", &out->flame, flameOuter, join);
+            ReadCloakFloats(a, "mtf.shift.frostCloak", &out->frost, frostOuter, join);
+            ReadCloakFloats(a, "mtf.shift.lightningCloak", &out->lightning, lightningOuter, join);
+            for (std::size_t i = 0; i < spellQueries.size(); ++i) {
+                const auto& q = spellQueries[i];
+                auto* row = &out->spellAuras[i];
+                const char* kind = q.castNotAura ? "spell.cast" : "spell.aura";
+                const std::string instKey = std::format("proteux-mtf.skyrim.{}.{}.{}", kind, q.slot, q.effectIdx);
+                ReadString(a, instKey, [row, join](std::string text) {
+                    row->spellText = std::move(text);
+                    row->armed = !row->spellText.empty();
+                    join->Arrive();
+                });
+                if (!q.castNotAura) {
+                    ReadFloat(a, instKey, [row, join](float v) {
+                        row->radiusM = v;
+                        join->Arrive();
+                    });
+                    ReadString(a, "proteux-mtf.skyrim.spellaura.filter." + instKey, [row, join](std::string filter) {
+                        row->filter = filter.empty() ? "allies" : std::move(filter);
+                        join->Arrive();
+                    });
+                }
+            }
+        });
+    }
+
     void MtfBridge::WriteSuspended(RE::FormID actor, std::vector<std::string> names, std::function<void()> done) {
         done = Guarded(std::move(done));
         RunOnGame([actor, names = std::move(names), done = std::move(done)] {

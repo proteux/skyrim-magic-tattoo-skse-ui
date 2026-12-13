@@ -5,9 +5,14 @@
 #include "game/MtfBridge.h"
 #include "game/Targets.h"
 #include "io/JsonStore.h"
+#include "io/UiSettings.h"
 #include "model/Text.h"
 #include "render/DdsCache.h"
 #include "ui/Widgets.h"
+
+#include <chrono>
+#include <ctime>
+#include <map>
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -102,6 +107,10 @@ namespace mtfui::ui {
             targetName = T("$MTFUI_Target_You");
         }
         Relint();
+        // Already English: dropping the overlay is a no-op for the user; don't show a nonsense banner.
+        if (language_ == "ENGLISH") {
+            return;
+        }
         std::string name = language_;
         std::transform(name.begin() + 1, name.end(), name.begin() + 1, [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         fontNotice_ = TF("$MTFUI_Font_Missing", name);
@@ -314,6 +323,359 @@ namespace mtfui::ui {
         appliedKnown = false;
         SlotUsageChanged();
         RefreshApplied();
+        RetargetDebugCombo();
+    }
+
+    void App::ClearDebugLog() { debugLog_.clear(); }
+
+    void App::SetDebugInspect(bool on) {
+        if (on == debugInspect) {
+            return;
+        }
+        if (on) {
+            if (!HasPreset() || !game::MtfBridge::Get().Installed()) {
+                return;
+            }
+            if (!debugHasStash_) {
+                debugStashLivePreview_ = livePreview;
+                debugStashPreviewEffects_ = previewEffects;
+                debugHasStash_ = true;
+            }
+            livePreview = false;
+            previewEffects = false;
+            game::LivePreview::Get().Stop();
+            previewInputs_.reset();
+            debugInspect = true;
+            Panel("activity").open = true;
+            RetargetDebugCombo();
+            debugLastPoll_ = 0.0;
+        } else {
+            debugInspect = false;
+            debugPollBusy_ = false;
+            if (debugHasStash_) {
+                livePreview = debugStashLivePreview_;
+                previewEffects = debugStashPreviewEffects_;
+                debugHasStash_ = false;
+            }
+            debugActiveTier_ = -1;
+            debugEvalTier_ = -1;
+            debugWinKind_ = DebugWinKind::Unknown;
+            debugPresetApplied_ = false;
+            debugSlots_.clear();
+            debugAuras_ = {};
+            // Persist restored preview preference; do not save while Debug forced preview off.
+            SaveSettings();
+        }
+    }
+
+    void App::FocusTier(int slot, model::LintTab tab) {
+        if (!HasPreset()) {
+            return;
+        }
+        ed.slot = std::clamp(slot, 0, static_cast<int>(Preset().slots.size()) - 1);
+        inspectorTab = tab;
+        RequestTab(Tab::Presets);
+    }
+
+    void App::RetargetDebugCombo() {
+        const std::string preset = HasPreset() && !ed.isNew ? ed.preset->name : (HasPreset() ? std::string{} : std::string{});
+        if (debugComboActor_ == targetId && debugComboPreset_ == preset) {
+            return;
+        }
+        debugComboActor_ = targetId;
+        debugComboPreset_ = preset;
+        debugLastTier_ = -2;
+        debugActiveTier_ = -1;
+        debugEvalTier_ = -1;
+        debugWinKind_ = DebugWinKind::Unknown;
+        debugPresetApplied_ = false;
+        debugSlots_.clear();
+        debugAuras_ = {};
+        debugLog_.clear();
+        debugPollBusy_ = false;
+        debugLastPoll_ = 0.0;
+    }
+
+    void App::TickDebugInspect() {
+        if (!debugInspect) {
+            return;
+        }
+        if (!HasPreset() || !game::MtfBridge::Get().Installed()) {
+            SetDebugInspect(false);
+            return;
+        }
+        const std::string presetName = ed.isNew ? std::string{} : ed.preset->name;
+        if (debugComboActor_ != targetId || debugComboPreset_ != presetName) {
+            RetargetDebugCombo();
+        }
+        if (debugPollBusy_ || GetTime() - debugLastPoll_ < 0.5) {
+            return;
+        }
+        debugPollBusy_ = true;
+        debugLastPoll_ = GetTime();
+
+        auto& p = Preset();
+        std::vector<game::MtfBridge::CondCheckItem> items;
+        std::vector<int> timerSlots;
+        for (int s = 0; s < static_cast<int>(p.slots.size()); ++s) {
+            const auto& slot = p.slots[s];
+            if (s > 0 && !slot.Configured()) {
+                continue;
+            }
+            if (s > 0) {
+                timerSlots.push_back(s);
+            }
+            for (const auto& cond : slot.conditions) {
+                if (cond.pluginId.empty()) {
+                    continue;
+                }
+                game::MtfBridge::CondCheckItem item;
+                item.pluginId = cond.pluginId;
+                item.param = static_cast<std::int32_t>(model::ParamInt(cond.param));
+                item.param2 = static_cast<std::int32_t>(model::ParamInt(cond.param2));
+                item.param3 = static_cast<std::int32_t>(model::ParamInt(cond.param3));
+                item.paramStr = model::ParamStr(cond.param);
+                item.param2Str = model::ParamStr(cond.param2);
+                item.param3Str = model::ParamStr(cond.param3);
+                items.push_back(std::move(item));
+            }
+        }
+
+        const auto actor = targetId;
+        const auto actorLabel = targetName;
+        const auto display = p.displayName.empty() ? p.name : p.displayName;
+        const auto nameForStored = presetName;
+        const bool playerLive = actor == 0x14 && !nameForStored.empty() &&
+                                !game::MtfBridge::Get().Snapshot().mcmEditing.empty() &&
+                                model::IEquals(game::MtfBridge::Get().Snapshot().mcmEditing, nameForStored) &&
+                                !IsApplied(nameForStored);
+
+        auto finish = [this, actor, actorLabel, display, nameForStored, slotsCopy = p.slots](
+                          int storedTier, std::vector<game::MtfBridge::CondCheckResult> results,
+                          game::MtfBridge::TimerSnapshot timers, game::MtfBridge::AuraRuntime auras) {
+            if (!debugInspect || actor != targetId) {
+                debugPollBusy_ = false;
+                return;
+            }
+            debugAuras_ = std::move(auras);
+            std::map<int, const game::MtfBridge::SlotTimer*> timerBySlot;
+            for (const auto& t : timers.slots) {
+                timerBySlot[t.slot] = &t;
+            }
+            const auto& plugins = game::MtfBridge::Get().Snapshot().pluginEnabled;
+
+            std::vector<DebugSlotState> states;
+            std::size_t pi = 0;
+            for (int s = 0; s < static_cast<int>(slotsCopy.size()); ++s) {
+                const auto& slot = slotsCopy[s];
+                if (s > 0 && !slot.Configured()) {
+                    continue;
+                }
+                DebugSlotState st;
+                st.slot = s;
+                st.condPass.assign(slot.conditions.size(), false);
+                st.condStatus.assign(slot.conditions.size(), DebugCondStatus::Fail);
+                st.condHasLive.assign(slot.conditions.size(), false);
+                st.condLivePercent.assign(slot.conditions.size(), 0.0f);
+                for (int c = 0; c < static_cast<int>(slot.conditions.size()); ++c) {
+                    const auto& cond = slot.conditions[c];
+                    if (cond.pluginId.empty()) {
+                        continue;
+                    }
+                    const model::PluginCatalog* owner = nullptr;
+                    const auto* entry = cat.FindCondition(cond.pluginId, &owner);
+                    bool disabled = false;
+                    if (owner) {
+                        const auto it = plugins.find(io::ToLower(owner->pluginId));
+                        disabled = it != plugins.end() && !it->second;
+                    }
+                    const bool pass = pi < results.size() && results[pi].pass;
+                    st.condPass[c] = pass;
+                    if (!entry) {
+                        st.condStatus[c] = DebugCondStatus::Missing;
+                    } else if (disabled) {
+                        st.condStatus[c] = DebugCondStatus::Disabled;
+                    } else {
+                        st.condStatus[c] = pass ? DebugCondStatus::Pass : DebugCondStatus::Fail;
+                    }
+                    if (pi < results.size() && results[pi].hasLivePercent) {
+                        st.condHasLive[c] = true;
+                        st.condLivePercent[c] = results[pi].livePercent;
+                    }
+                    ++pi;
+                }
+                if (s == 0) {
+                    st.condsMet = true;  // Default is the fallback
+                } else if (slot.conditions.empty()) {
+                    st.condsMet = false;
+                } else {
+                    bool any = false, all = true, has = false;
+                    for (std::size_t c = 0; c < slot.conditions.size(); ++c) {
+                        if (slot.conditions[c].pluginId.empty()) {
+                            continue;
+                        }
+                        has = true;
+                        any = any || st.condPass[c];
+                        all = all && st.condPass[c];
+                    }
+                    st.condsMet = has && (slot.op == 1 ? any : all);
+                }
+                if (const auto it = timerBySlot.find(s); it != timerBySlot.end() && it->second) {
+                    const auto* t = it->second;
+                    st.inPersist = timers.now < t->persistUntil;
+                    st.inCool = timers.now < t->coolUntil;
+                    st.persistMinsLeft = st.inPersist ? (t->persistUntil - timers.now) * 1440.0f : 0.0f;
+                    st.coolMinsLeft = st.inCool ? (t->coolUntil - timers.now) * 1440.0f : 0.0f;
+                }
+                states.push_back(std::move(st));
+            }
+
+            // Match MTF evaluateTierForActor: locked persist, then cool skip / persist / conditions.
+            int evalWinning = 0;
+            DebugWinKind evalReason = DebugWinKind::Default;
+            for (const auto& st : states) {
+                if (st.slot <= 0) {
+                    continue;
+                }
+                const auto& slot = slotsCopy[st.slot];
+                if (st.inPersist && slot.allowOverride == 0) {
+                    evalWinning = st.slot;
+                    evalReason = DebugWinKind::PersistLocked;
+                    break;
+                }
+            }
+            if (evalReason == DebugWinKind::Default) {
+                for (const auto& st : states) {
+                    if (st.slot <= 0) {
+                        continue;
+                    }
+                    if (st.inCool) {
+                        continue;
+                    }
+                    if (st.inPersist) {
+                        evalWinning = st.slot;
+                        evalReason = DebugWinKind::Persist;
+                        break;
+                    }
+                    if (st.condsMet) {
+                        evalWinning = st.slot;
+                        evalReason = DebugWinKind::Conditions;
+                        break;
+                    }
+                }
+            }
+
+            int winning = evalWinning;
+            DebugWinKind reason = evalReason;
+            bool applied = false;
+            if (storedTier >= 0) {
+                winning = storedTier;
+                applied = true;
+                reason = DebugWinKind::Unknown;
+                for (const auto& st : states) {
+                    if (st.slot != winning) {
+                        continue;
+                    }
+                    const auto& slot = slotsCopy[st.slot];
+                    if (st.inPersist) {
+                        reason = slot.allowOverride == 0 ? DebugWinKind::PersistLocked : DebugWinKind::Persist;
+                    } else if (st.condsMet) {
+                        reason = DebugWinKind::Conditions;
+                    } else if (winning == 0) {
+                        reason = DebugWinKind::Default;
+                    }
+                    break;
+                }
+                if (winning == 0 && reason == DebugWinKind::Unknown) {
+                    reason = DebugWinKind::Default;
+                }
+            }
+
+            debugSlots_ = std::move(states);
+            debugActiveTier_ = winning;
+            debugEvalTier_ = evalWinning;
+            debugWinKind_ = reason;
+            debugPresetApplied_ = applied || IsApplied(nameForStored) ||
+                                  (actor == 0x14 && !nameForStored.empty() && model::IEquals(MtfPresetName(), nameForStored));
+
+            if (winning != debugLastTier_) {
+                auto tierName = [](int tier) {
+                    return tier < 0 ? std::string("off")
+                                    : (tier == 0 ? std::string(T("$MTFUI_Tier_Default")) : std::to_string(tier));
+                };
+                const auto clock = std::chrono::system_clock::now();
+                const auto tt = std::chrono::system_clock::to_time_t(clock);
+                std::tm local{};
+#ifdef _WIN32
+                localtime_s(&local, &tt);
+#else
+                localtime_r(&tt, &local);
+#endif
+                const std::string stamp = std::format("{:02d}:{:02d}:{:02d}", local.tm_hour, local.tm_min, local.tm_sec);
+                const std::string from = debugLastTier_ == -2 ? "" : tierName(debugLastTier_);
+                const std::string to = tierName(winning);
+                const std::string presetLabel = display.empty() ? nameForStored : display;
+                if (from.empty()) {
+                    debugLog_.push_back(std::format("[{}] {} - {} - {}", stamp, actorLabel, to, presetLabel));
+                } else {
+                    debugLog_.push_back(std::format("[{}] {} - {} -> {} - {}", stamp, actorLabel, from, to, presetLabel));
+                }
+                if (debugLog_.size() > 100) {
+                    debugLog_.erase(debugLog_.begin(), debugLog_.begin() + static_cast<std::ptrdiff_t>(debugLog_.size() - 100));
+                }
+                debugLastTier_ = winning;
+            }
+            debugPollBusy_ = false;
+        };
+
+        auto afterTier = [this, actor, nameForStored, playerLive, timerSlots, items = std::move(items), finish](int tier) mutable {
+            auto afterConds = [this, actor, nameForStored, playerLive, timerSlots, finish, tier](
+                                  std::vector<game::MtfBridge::CondCheckResult> results) mutable {
+                auto afterTimers = [this, actor, finish, tier, results = std::move(results)](
+                                       game::MtfBridge::TimerSnapshot timers) mutable {
+                    std::vector<game::MtfBridge::SpellAuraQuery> spellQueries;
+                    if (HasPreset()) {
+                        const auto& slots = Preset().slots;
+                        for (int s = 0; s < static_cast<int>(slots.size()); ++s) {
+                            const auto& slot = slots[s];
+                            if (s > 0 && !slot.Configured()) {
+                                continue;
+                            }
+                            for (int e = 0; e < static_cast<int>(slot.effects.size()); ++e) {
+                                const auto [plugin, id] = model::SplitKey(slot.effects[e].key);
+                                if (!model::IEquals(plugin, "proteux-mtf.skyrim")) {
+                                    continue;
+                                }
+                                if (model::IEquals(id, "spell.aura") || model::IEquals(id, "spell.cast")) {
+                                    spellQueries.push_back({ s, e, model::IEquals(id, "spell.cast") });
+                                }
+                            }
+                        }
+                    }
+                    game::MtfBridge::Get().ReadAuraRuntime(actor, std::move(spellQueries),
+                        [finish, tier, results = std::move(results), timers = std::move(timers)](
+                            game::MtfBridge::AuraRuntime auras) mutable {
+                            finish(tier, std::move(results), std::move(timers), std::move(auras));
+                        });
+                };
+                if (timerSlots.empty() || nameForStored.empty()) {
+                    afterTimers({});
+                    return;
+                }
+                game::MtfBridge::Get().ReadSlotTimers(actor, nameForStored, timerSlots, playerLive, std::move(afterTimers));
+            };
+            if (items.empty()) {
+                afterConds({});
+            } else {
+                game::MtfBridge::Get().CheckConditions(actor, std::move(items), std::move(afterConds));
+            }
+        };
+
+        if (nameForStored.empty()) {
+            afterTier(-1);
+        } else {
+            game::MtfBridge::Get().ReadPresetTier(actor, nameForStored, std::move(afterTier));
+        }
     }
 
     void App::RefreshApplied() {
@@ -591,6 +953,9 @@ namespace mtfui::ui {
         HoldVanityCamera(false);
         HoldActor(0);
         game::LivePreview::Get().Stop();
+        if (debugInspect) {
+            SetDebugInspect(false);
+        }
         SaveSettings();
     }
 
@@ -703,6 +1068,7 @@ namespace mtfui::ui {
         }
         UpdatePreview();
         game::LivePreview::Get().Tick();
+        TickDebugInspect();
         RunOverlayMove();
         render::DdsCache::Get().EndFrame();
     }

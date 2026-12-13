@@ -75,6 +75,82 @@ namespace mtfui::game {
         void Remove(RE::FormID actor, const std::string& name, std::function<void()> done);
         void ListApplied(RE::FormID actor, std::function<void(std::vector<std::string>)> done);
 
+        // Debug inspect: stored winning tier for one (actor, preset). -1 if unknown / not applied.
+        // When actor is the player and presetName matches the MCM editing name, also tries GetCurrentTier.
+        void ReadPresetTier(RE::FormID actor, const std::string& presetName, std::function<void(int tier)> done);
+        // One MTF `_checkOneCond` call. Params mirror ConditionItem (int and string forms).
+        struct CondCheckItem {
+            std::string pluginId;
+            std::int32_t param = 0;
+            std::int32_t param2 = 0;
+            std::int32_t param3 = 0;
+            std::string paramStr;
+            std::string param2Str;
+            std::string param3Str;
+        };
+        // Pass/fail plus optional live ActorValue % for known mtf.attributes thresholds.
+        struct CondCheckResult {
+            bool pass = false;
+            bool hasLivePercent = false;
+            float livePercent = 0.0f;
+        };
+        // Serialized so checks do not race on MTF's eval-param scratch.
+        void CheckConditions(RE::FormID actor, std::vector<CondCheckItem> items,
+            std::function<void(std::vector<CondCheckResult>)> done);
+        // Persist/cool until game-times for the listed slots. playerLive uses the MCM quest keys;
+        // otherwise the per-(actor, preset, slot) StorageUtil keys.
+        struct SlotTimer {
+            int slot = 0;
+            float persistUntil = 0.0f;
+            float coolUntil = 0.0f;
+        };
+        struct TimerSnapshot {
+            float now = 0.0f;
+            std::vector<SlotTimer> slots;
+        };
+        void ReadSlotTimers(RE::FormID actor, const std::string& presetName, std::vector<int> slots, bool playerLive,
+            std::function<void(TimerSnapshot)> done);
+
+        // Cloak runtime for MTF's built-in mtf.magic flame/frost/lightning cloaks.
+        // Those cloaks hard-gate on IsInCombat (use Cast an aura from the Skyrim connector for out-of-combat).
+        struct CloakRuntime {
+            bool armed = false;  // mtf.shift.*.active
+            float damage = 0.0f;
+            float radiusFt = 0.0f;
+            bool effectOnActor = false;  // outer cloak MGEF currently on the actor
+            int hostilesInRadius = 0;
+            int actorsInRadius = 0;
+            float nearestHostileFt = -1.0f;
+            float nearestActorFt = -1.0f;
+        };
+        // Cast an aura / Cast a spell from proteux-mtf.skyrim (no combat gate; Targets filter decides).
+        struct SpellAuraRuntime {
+            int slot = -1;
+            int effectIdx = -1;
+            bool castNotAura = false;  // spell.cast vs spell.aura
+            bool armed = false;
+            std::string spellText;
+            std::string filter;  // everyone / allies / enemies (aura only)
+            float radiusM = 0.0f;
+            int matchingInRadius = 0;
+            int actorsInRadius = 0;
+            float nearestMatchM = -1.0f;
+        };
+        struct AuraRuntime {
+            bool inCombat = false;
+            CloakRuntime flame;
+            CloakRuntime frost;
+            CloakRuntime lightning;
+            std::vector<SpellAuraRuntime> spellAuras;
+        };
+        struct SpellAuraQuery {
+            int slot = 0;
+            int effectIdx = 0;
+            bool castNotAura = false;
+        };
+        void ReadAuraRuntime(RE::FormID actor, std::vector<SpellAuraQuery> spellQueries,
+            std::function<void(AuraRuntime)> done);
+
         // Presets the live preview took off an actor, stored on the actor with StorageUtil so the list lives in the
         // save: a save made mid-preview gets them back on load, and older saves never see the list.
         void WriteSuspended(RE::FormID actor, std::vector<std::string> names, std::function<void()> done = {});

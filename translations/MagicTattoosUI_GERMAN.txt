@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	Alle Plugins
 $MTFUI_Lookup_KnownOnly	Dem Spieler bekannt
 $MTFUI_Lookup_KnownOnlyTip	Nur Zauber, die der Spieler kennt. Benötigt ein geladenes Spiel.
 $MTFUI_Lookup_ShowAwkward	Unpraktische Zauber anzeigen
-$MTFUI_Lookup_ShowAwkwardTip	Schutzzauber, Beschwörungen, gebundene Waffen, Zauber nur für den Zaubernden (Telekinese, Kerzenlicht) und Leichenzauber. Standardmäßig ausgeblendet, weil sie als Tattoo wenig oder das Falsche bewirken.
+$MTFUI_Lookup_ShowAwkwardTip	Schutzzauber, Beschwörungen, gebundene Waffen, Zauber nur für den Zaubernden (Telekinese, Kerzenlicht) und Leichenzauber. Standardmäßig ausgeblendet, weil sie als Tattoo wenig oder das Falsche bewirken. Zeigt auch die erlernten Zauber aus Magic Tattoos Spellbook, die Endlosschleifen auslösen können.
 $MTFUI_Lookup_Reading	Zauber des Spielers werden gelesen...
 $MTFUI_Lookup_NoMatch	Keine passenden Zauber
 $MTFUI_Lookup_Count	{} Zauber
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Beschwörungen und gebundene Waffen sind dafür gemac
 $MTFUI_Lookup_CaveatCorpse	Für Leichen gemacht, und Tattoo-Effekte erreichen nur lebende Akteure.
 $MTFUI_Lookup_CaveatCasterOnly	Wirkt über die Hände oder die Umgebung des Zaubernden und tut nichts, wenn er auf einen Akteur angewendet wird.
 $MTFUI_Lookup_CaveatWard	Ein Schutzzauber hält nur, solange er gewirkt wird, und flackert daher.
+$MTFUI_Lookup_CaveatSpellbook	Bringt Tattoos an oder entfernt sie. Führt das angebrachte Tattoo zu diesem zurück, können sie sich gegenseitig erhalten und nie verblassen.
 $MTFUI_Lookup_TipSource	Von {}
 $MTFUI_Severity_Error	Fehler
 $MTFUI_Severity_Warning	Warnung

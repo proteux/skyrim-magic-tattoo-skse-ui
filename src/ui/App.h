@@ -71,6 +71,37 @@ namespace mtfui::ui {
         bool appliedKnown = false;
         bool livePreview = false;
         bool previewEffects = false;
+        bool debugInspect = false;  // top-nav Debug: inspect open preset on target
+
+        bool DebugInspecting() const { return debugInspect; }
+        // Winning tier for the open preset on the target while Debug is on; -1 when unknown.
+        int DebugActiveTier() const { return debugActiveTier_; }
+        // Eval-based winner (conditions + persist/cool); may differ from stored MTF tier.
+        int DebugEvalTier() const { return debugEvalTier_; }
+        enum class DebugWinKind { Unknown, Default, Conditions, Persist, PersistLocked };
+        DebugWinKind GetDebugWinKind() const { return debugWinKind_; }
+        bool DebugPresetApplied() const { return debugPresetApplied_; }
+        const std::vector<std::string>& DebugLog() const { return debugLog_; }
+        enum class DebugCondStatus { Fail, Pass, Missing, Disabled };
+        // Per configured slot: condition results and persist/cool state.
+        struct DebugSlotState {
+            int slot = 0;
+            std::vector<bool> condPass;
+            std::vector<DebugCondStatus> condStatus;
+            std::vector<bool> condHasLive;
+            std::vector<float> condLivePercent;
+            bool condsMet = false;
+            bool inPersist = false;
+            bool inCool = false;
+            float persistMinsLeft = 0.0f;
+            float coolMinsLeft = 0.0f;
+        };
+        const std::vector<DebugSlotState>& DebugSlots() const { return debugSlots_; }
+        const game::MtfBridge::AuraRuntime& DebugAuras() const { return debugAuras_; }
+        void SetDebugInspect(bool on);
+        void ClearDebugLog();
+        // Selects the tier and opens the tier editor on the given tab.
+        void FocusTier(int slot, model::LintTab tab);
 
         // Tattoos tab in "pick for this tier" mode.
         bool picking = false;
@@ -235,5 +266,23 @@ namespace mtfui::ui {
         double slotUsageRead_ = -100.0;
         bool slotUsageBusy_ = false;
         void ReadSlotUsage();
+        void TickDebugInspect();
+        void RetargetDebugCombo();
+
+        int debugActiveTier_ = -1;
+        int debugEvalTier_ = -1;
+        DebugWinKind debugWinKind_ = DebugWinKind::Unknown;
+        bool debugPresetApplied_ = false;
+        std::vector<DebugSlotState> debugSlots_;
+        game::MtfBridge::AuraRuntime debugAuras_;
+        std::vector<std::string> debugLog_;
+        int debugLastTier_ = -2;  // last logged tier; -2 = none yet
+        RE::FormID debugComboActor_ = 0;
+        std::string debugComboPreset_;
+        bool debugPollBusy_ = false;
+        double debugLastPoll_ = 0.0;
+        bool debugStashLivePreview_ = false;
+        bool debugStashPreviewEffects_ = false;
+        bool debugHasStash_ = false;
     };
 }

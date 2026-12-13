@@ -14,4 +14,5 @@ namespace mtfui::ui {
     void DrawLibraryPanel(App& app);
     void DrawTiersPanel(App& app);
     void DrawInspectorPanel(App& app);
+    void DrawActivityPanel(App& app);  // Debug inspect for the open preset on the target
 }

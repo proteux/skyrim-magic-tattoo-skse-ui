@@ -31,6 +31,11 @@ namespace mtfui::ui {
             if (key == "tiers") {
                 return { m, top + tall * 0.36f + 8.0f, leftW, tall * 0.64f - 8.0f, true };
             }
+            if (key == "activity") {
+                const float w = std::clamp(view.x * 0.32f, 360.0f, 520.0f);
+                const float h = std::clamp(view.y * 0.42f, 280.0f, 480.0f);
+                return { view.x / 2 - w / 2, view.y - h - m, w, h, false };
+            }
             return { view.x - rightW - m, top, rightW, tall, true };
         }
     }
@@ -312,6 +317,7 @@ namespace mtfui::ui {
             DrawPanel("library", (std::string(T("$MTFUI_Panel_Presets")) + "###mtfui_library").c_str(), [this] { DrawLibraryPanel(*this); });
             DrawPanel("tiers", (std::string(T("$MTFUI_Panel_Tiers")) + "###mtfui_tiers").c_str(), [this] { DrawTiersPanel(*this); });
             DrawPanel("inspector", (std::string(T("$MTFUI_Panel_TierEditor")) + "###mtfui_inspector").c_str(), [this] { DrawInspectorPanel(*this); });
+            DrawPanel("activity", (std::string(T("$MTFUI_Panel_Activity")) + "###mtfui_activity").c_str(), [this] { DrawActivityPanel(*this); });
         }
         placeAlways_ = false;
         return open;

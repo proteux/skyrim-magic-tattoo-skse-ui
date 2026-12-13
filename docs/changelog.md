@@ -1,5 +1,17 @@
 # Changelog
 
+Version 1.9.5
+
+New: the spell picker for Cast a spell / Cast an aura lists the Magic Tattoos Spellbook spells you've learned, so one tattoo can put on another. Turn on Show awkward spells to see them. Casting them needs MTF Plugin - Skyrim 0.3.28 or later. They're marked with a warning, because two tattoos that cast each other can stay on forever.
+
+
+Version 1.9.4
+
+New: Debug button on the target bar opens an Activity panel for the open preset on the current target. It shows which tier is winning and why, which conditions pass or fail, persist and cooldown timers, which effects are active, and a log of tier changes.
+New: the Activity panel shows live health, magicka and stamina next to the threshold a condition needs.
+New: the Activity panel explains why MTF's cloaks, Cast a spell or Cast an aura aren't hitting anyone, such as not being in combat or nobody in range matching Targets.
+
+
 Version 1.8.32
 
 Fix: the General tab overlay slot map follows the current target, so yellow cells show overlays other mods drew on NPCs too (NFF Adventures scars/washes, RaceMenu paint, etc.). The start slider stays player-only.

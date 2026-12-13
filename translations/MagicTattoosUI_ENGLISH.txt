@@ -28,7 +28,7 @@ $MTFUI_Lookup_AllPlugins	All plugins
 $MTFUI_Lookup_KnownOnly	Known by player
 $MTFUI_Lookup_KnownOnlyTip	Only spells the player knows. Needs a loaded game.
 $MTFUI_Lookup_ShowAwkward	Show awkward spells
-$MTFUI_Lookup_ShowAwkwardTip	Wards, summons, bound weapons, caster-only spells (Telekinesis, Candlelight), and corpse spells. Hidden by default because they do little or the wrong thing from a tattoo.
+$MTFUI_Lookup_ShowAwkwardTip	Wards, summons, bound weapons, caster-only spells (Telekinesis, Candlelight), and corpse spells. Hidden by default because they do little or the wrong thing from a tattoo. Also lists the Magic Tattoos Spellbook spells you have learned, which can loop.
 $MTFUI_Lookup_Reading	Reading the player's spells...
 $MTFUI_Lookup_NoMatch	No spells match
 $MTFUI_Lookup_Count	{} spells
@@ -69,6 +69,7 @@ $MTFUI_Lookup_CaveatSummon	Summons and bound weapons are made to come from their
 $MTFUI_Lookup_CaveatCorpse	Made for corpses, and tattoo effects only reach living actors.
 $MTFUI_Lookup_CaveatCasterOnly	Works through its caster's hands or surroundings, and does nothing when applied to an actor.
 $MTFUI_Lookup_CaveatWard	A ward only holds while it's being cast, so it flickers.
+$MTFUI_Lookup_CaveatSpellbook	Puts on or removes tattoos. If the tattoo it puts on leads back to this one, they can keep each other on and never wear off.
 $MTFUI_Lookup_TipSource	From {}
 $MTFUI_Severity_Error	Error
 $MTFUI_Severity_Warning	Warning
@@ -114,6 +115,7 @@ $MTFUI_Panels_PeekTip	Hides the other panels while you hold the mouse button dow
 $MTFUI_Panel_Presets	Presets
 $MTFUI_Panel_Tiers	Tiers
 $MTFUI_Panel_TierEditor	Tier editor
+$MTFUI_Panel_Activity	Activity
 $MTFUI_Section_CloseWindows	Close editor windows
 $MTFUI_Section_OpenWindows	Open editor windows
 $MTFUI_Section_WindowsHelp	Presets, Tiers and Tier editor open as separate panels over the game, with the target and live preview on a strip at the top. Place them around the target; the layout is remembered. Esc or the X on the strip closes them.
@@ -198,6 +200,64 @@ $MTFUI_Target_LivePreview	Live preview
 $MTFUI_Target_LivePreviewHelp	Shows the selected tier's tattoo, colors and pulse on the target while you edit, through MTF itself. Uses a temporary preset that is removed when you close this menu or load a save. Presets on the target that would draw the same tattoo again (including the one you're editing) are hidden while it runs and put back afterwards.
 $MTFUI_Target_WithEffects	with effects
 $MTFUI_Target_WithEffectsHelp	Also run the tier's effects (lights, sounds, spells) in the preview.
+$MTFUI_Target_Debug	Debug
+$MTFUI_Target_DebugHelp	Inspects the open preset on the current target: lights the winning tier, opens the Activity panel with live condition and effect state, and turns off live preview while it runs.
+$MTFUI_Activity_NoPreset	Open a preset to inspect it.
+$MTFUI_Activity_Help	Live pass/fail for this actor and preset only. Conditions use the editor's current values (including unsaved edits). Persist and cooldown timers come from MTF. Effects on the winning tier show as Active. Click a row or Edit to open that tier.
+$MTFUI_Activity_NotApplied	(not applied)
+$MTFUI_Activity_NotAppliedTip	This preset is not on the target. The lit tier and pass/fail are from evaluating conditions now, not from MTF's stored tier.
+$MTFUI_Activity_TierUnknown	...
+$MTFUI_Activity_Waiting	Reading conditions...
+$MTFUI_Activity_CondsMet	Conditions pass
+$MTFUI_Activity_CondsFail	Conditions fail
+$MTFUI_Activity_Pass	Pass
+$MTFUI_Activity_Fail	Fail
+$MTFUI_Activity_Missing	Missing
+$MTFUI_Activity_Disabled	Disabled
+$MTFUI_Activity_NeedsAtLeast	needs >=
+$MTFUI_Activity_NeedsAtMost	needs <=
+$MTFUI_Activity_ReasonConditions	Winning because conditions match
+$MTFUI_Activity_ReasonPersist	Winning because persist is holding this tier
+$MTFUI_Activity_ReasonPersistLocked	Winning because persist is locked (higher tiers cannot interrupt)
+$MTFUI_Activity_ReasonDefault	Default - no configured tier matches
+$MTFUI_Activity_ReasonUnknown	Winning tier from MTF (reason unclear)
+$MTFUI_Activity_EvalDiffers	Live eval would pick {0}
+$MTFUI_Activity_EvalDiffersTip	MTF's stored tier differs from a fresh conditions+timer eval. Common while persist or cooldown is settling, or with unsaved editor edits.
+$MTFUI_Activity_InPersist	Held by persist ({0} left, {1})
+$MTFUI_Activity_InCool	Blocked by cooldown ({0} left)
+$MTFUI_Activity_Locked	locked
+$MTFUI_Activity_Interruptible	interruptible
+$MTFUI_Activity_Edit	Edit
+$MTFUI_Activity_EditTip	Open this tier in the editor
+$MTFUI_Activity_DefaultFallback	Fallback when no tier matches
+$MTFUI_Activity_NoEffects	No effects
+$MTFUI_Activity_EffectActive	Active
+$MTFUI_Activity_EffectIdle	Idle
+$MTFUI_Activity_EffectGated	Gated
+$MTFUI_Activity_Burst	(burst)
+$MTFUI_Activity_AuraIdleTier	Cloak runtime idle (tier not winning)
+$MTFUI_Activity_AuraNotArmed	Not armed on this actor (MTF has not set the cloak flag)
+$MTFUI_Activity_AuraNotArmedTip	Tier may look active in the editor, but MTF never applied the cloak to this target. Apply the preset, or check that effects are enabled for applied presets.
+$MTFUI_Activity_AuraArmed	Armed: {0} dmg/s, {1} ft radius
+$MTFUI_Activity_AuraNoMgef	Outer cloak spell is not on the actor right now
+$MTFUI_Activity_AuraNoMgefTip	MTF queues a deferred apply. If this stays missing, the cast queue may not be draining (mtf.magic OnUpdate).
+$MTFUI_Activity_AuraNotInCombat	MTF cloak gated: not in combat
+$MTFUI_Activity_AuraNotInCombatTip	This is MTF's built-in Flame/Frost/Lightning Cloak — it only damages while in combat. For out-of-combat damage use Cast an aura from the Skyrim connector (Targets Everyone/Allies/Enemies). Gate the tier with a combat.in condition if you want combat-only.
+$MTFUI_Activity_AuraNoHostiles	No hostiles in range ({0} other actor(s) nearby)
+$MTFUI_Activity_AuraNoHostilesTip	MTF cloak damage only hits actors hostile to the source. Training dummies and friendly NPCs are ignored even when they are inside the radius.
+$MTFUI_Activity_AuraHitting	Damaging {0} hostile(s); nearest {1} ft
+$MTFUI_Activity_SpellAuraIdleTier	Cast an aura idle (tier not winning)
+$MTFUI_Activity_SpellAuraNotArmed	Not armed on this actor (Cast an aura / Cast a spell has not claimed)
+$MTFUI_Activity_SpellAuraNotArmedTip	Apply the preset, or check that the Skyrim connector is registered and the effect key is proteux-mtf.skyrim:spell.aura.
+$MTFUI_Activity_SpellCastArmed	Cast a spell armed ({0})
+$MTFUI_Activity_SpellAuraArmed	Cast an aura armed: {0}, {1} m, Targets {2}
+$MTFUI_Activity_SpellAuraNoCombatGate	No combat gate — use a combat.in condition on the tier if you want that
+$MTFUI_Activity_SpellAuraNoMatch	No Targets match in range ({0} nearby; filter {1})
+$MTFUI_Activity_SpellAuraNoMatchTip	Cast an aura never requires combat. Default Targets is Allies (Ally/Friend faction). Enemy/Rival training dummies need Targets Enemies; Neutral dummies need Everyone.
+$MTFUI_Activity_SpellAuraHitting	Hitting {0} match(es); nearest {1} m
+$MTFUI_Activity_Log	Tier changes
+$MTFUI_Activity_ClearLog	Clear
+$MTFUI_Activity_LogEmpty	No tier changes yet for this actor and preset.
 $MTFUI_Target_Apply	Apply to target
 $MTFUI_Target_ApplyTip	Saves if needed, then applies this preset to the target. MTF keeps it on them until removed.
 $MTFUI_Target_ApplyDisabledTip	Open a saved preset first

@@ -87,7 +87,7 @@ namespace mtfui::ui {
         HelpMarker(T("$MTFUI_Target_HoldHelp"));
 
         SameLine(0, 20);
-        BeginDisabled(!mtf);
+        BeginDisabled(!mtf || app.debugInspect);
         if (Checkbox(T("$MTFUI_Target_LivePreview"), &app.livePreview)) {
             app.SaveSettings();
             if (!app.livePreview) {
@@ -95,11 +95,20 @@ namespace mtfui::ui {
             }
         }
         HelpMarker(T("$MTFUI_Target_LivePreviewHelp"));
-        if (app.livePreview) {
+        if (app.livePreview && !app.debugInspect) {
             SameLine();
             Checkbox(T("$MTFUI_Target_WithEffects"), &app.previewEffects);
             HelpMarker(T("$MTFUI_Target_WithEffectsHelp"));
         }
+        EndDisabled();
+
+        SameLine(0, 20);
+        BeginDisabled(!mtf || !app.HasPreset());
+        bool debug = app.debugInspect;
+        if (Checkbox(T("$MTFUI_Target_Debug"), &debug)) {
+            app.SetDebugInspect(debug);
+        }
+        HelpMarker(T("$MTFUI_Target_DebugHelp"));
         EndDisabled();
 
         SameLine(0, 20);
