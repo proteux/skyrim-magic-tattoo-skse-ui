@@ -14,13 +14,12 @@ namespace mtfui::render {
         constexpr std::size_t kMaxEntries = 384;
         constexpr std::size_t kMaxBytes = 256u << 20;
 
-        // Finds where the ink is on a small CPU-decoded mip. Overlay textures are mostly empty
-        // canvas (transparent, or a flat color), with the design somewhere inside it.
-        void FindContent(const std::vector<std::uint8_t>& dds, Texture& tex) {
+        // A mip of at most 128 pixels as RGBA, decoded on the CPU into rgba. nullptr when it can't be.
+        const DirectX::Image* DecodeSmall(const std::vector<std::uint8_t>& dds, DirectX::ScratchImage& rgba) {
             DirectX::TexMetadata meta{};
             DirectX::ScratchImage loaded;
             if (FAILED(DirectX::LoadFromDDSMemory(dds.data(), dds.size(), DirectX::DDS_FLAGS_NONE, &meta, loaded))) {
-                return;
+                return nullptr;
             }
             std::size_t mip = 0;
             while (mip + 1 < meta.mipLevels && std::max(meta.width >> mip, meta.height >> mip) > 128) {
@@ -28,13 +27,19 @@ namespace mtfui::render {
             }
             const DirectX::Image* src = loaded.GetImage(mip, 0, 0);
             if (!src) {
-                return;
+                return nullptr;
             }
-            DirectX::ScratchImage rgba;
             const HRESULT hr = DirectX::IsCompressed(src->format)
                                    ? DirectX::Decompress(*src, DXGI_FORMAT_R8G8B8A8_UNORM, rgba)
                                    : DirectX::Convert(*src, DXGI_FORMAT_R8G8B8A8_UNORM, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, rgba);
-            const DirectX::Image* img = SUCCEEDED(hr) ? rgba.GetImage(0, 0, 0) : nullptr;
+            return SUCCEEDED(hr) ? rgba.GetImage(0, 0, 0) : nullptr;
+        }
+
+        // Finds where the ink is on a small CPU-decoded mip. Overlay textures are mostly empty
+        // canvas (transparent, or a flat color), with the design somewhere inside it.
+        void FindContent(const std::vector<std::uint8_t>& dds, Texture& tex) {
+            DirectX::ScratchImage rgba;
+            const DirectX::Image* img = DecodeSmall(dds, rgba);
             if (!img || img->width < 4 || img->height < 4) {
                 return;
             }
@@ -82,6 +87,68 @@ namespace mtfui::render {
             tex.v1 = static_cast<float>(y1 + 1) / h;
         }
 
+    }
+
+    std::optional<std::vector<std::uint8_t>> ReadDds(const std::string& path, int maxSize) {
+        const auto resPath = game::TexturePath(path);
+        RE::BSResourceNiBinaryStream stream(resPath.c_str());
+        if (!stream.good() || !stream.stream) {
+            return std::nullopt;
+        }
+        std::vector<std::uint8_t> bytes;
+        const std::size_t total = stream.stream->totalSize;
+        std::vector<std::uint8_t> head(io::kDdsMagicSize + io::kDdsHeaderSize);
+        if (total < head.size() || !stream.read(reinterpret_cast<char*>(head.data()), static_cast<std::uint32_t>(head.size()))) {
+            return bytes;
+        }
+        if (io::DdsHasDx10(head)) {
+            head.resize(head.size() + io::kDdsDx10Size);
+            stream.read(reinterpret_cast<char*>(head.data() + io::kDdsMagicSize + io::kDdsHeaderSize), static_cast<std::uint32_t>(io::kDdsDx10Size));
+        }
+        std::size_t skip = 0, keep = 0;
+        if (auto shrunk = io::ShrinkDds(head, maxSize, &skip, &keep); shrunk && head.size() + skip + keep <= total) {
+            const auto before = stream.tell();
+            if (skip > 0) {
+                stream.seek(static_cast<std::int32_t>(skip));
+            }
+            if (stream.tell() == before + skip) {
+                bytes = std::move(*shrunk);
+                bytes.resize(bytes.size() + keep);
+                if (!stream.read(reinterpret_cast<char*>(bytes.data() + bytes.size() - keep), static_cast<std::uint32_t>(keep))) {
+                    bytes.clear();
+                }
+            }
+        }
+        if (bytes.empty()) {
+            // Unknown layout: load the whole file and let DirectXTK drop large mips.
+            RE::BSResourceNiBinaryStream whole(resPath.c_str());
+            bytes.resize(total);
+            if (!whole.good() || !whole.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::uint32_t>(total))) {
+                bytes.clear();
+            }
+        }
+        return bytes;
+    }
+
+    OverlayCheck CheckOverlay(const std::string& path) {
+        const auto dds = ReadDds(path, 128);
+        if (!dds) {
+            return OverlayCheck::Missing;
+        }
+        DirectX::ScratchImage rgba;
+        const auto* img = dds->empty() ? nullptr : DecodeSmall(*dds, rgba);
+        if (!img) {
+            return OverlayCheck::Good;  // an odd format isn't proof that it won't draw
+        }
+        for (std::size_t y = 0; y < img->height; ++y) {
+            const auto* row = img->pixels + y * img->rowPitch;
+            for (std::size_t x = 0; x < img->width; ++x) {
+                if (row[x * 4 + 3] < 250) {
+                    return OverlayCheck::Good;
+                }
+            }
+        }
+        return OverlayCheck::Opaque;
     }
 
     DdsCache& DdsCache::Get() {
@@ -241,68 +308,34 @@ namespace mtfui::render {
             Entry entry;
             entry.failed = true;
             try {
-                const auto resPath = game::TexturePath(job.path);
-                RE::BSResourceNiBinaryStream stream(resPath.c_str());
-                if (stream.good() && stream.stream) {
-                    const std::size_t total = stream.stream->totalSize;
-                    std::vector<std::uint8_t> head(io::kDdsMagicSize + io::kDdsHeaderSize);
-                    if (total >= head.size() && stream.read(reinterpret_cast<char*>(head.data()), static_cast<std::uint32_t>(head.size()))) {
-                        if (io::DdsHasDx10(head)) {
-                            head.resize(head.size() + io::kDdsDx10Size);
-                            stream.read(reinterpret_cast<char*>(head.data() + io::kDdsMagicSize + io::kDdsHeaderSize), static_cast<std::uint32_t>(io::kDdsDx10Size));
+                const auto read = ReadDds(job.path, job.maxSize);
+                if (!read) {
+                    logger::warn("Texture not found: {}", game::TexturePath(job.path));
+                } else if (const auto& bytes = *read; !bytes.empty()) {
+                    ID3D11ShaderResourceView* srv = nullptr;
+                    ID3D11Resource* res = nullptr;
+                    const HRESULT hr = DirectX::CreateDDSTextureFromMemoryEx(device_, bytes.data(), bytes.size(), static_cast<size_t>(job.maxSize),
+                        D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0, DirectX::DDS_LOADER_DEFAULT, &res, &srv);
+                    if (SUCCEEDED(hr) && srv) {
+                        D3D11_TEXTURE2D_DESC desc{};
+                        ID3D11Texture2D* tex2d = nullptr;
+                        if (res && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex2d)))) {
+                            tex2d->GetDesc(&desc);
+                            tex2d->Release();
                         }
-                        std::size_t skip = 0, keep = 0;
-                        std::vector<std::uint8_t> bytes;
-                        if (auto shrunk = io::ShrinkDds(head, job.maxSize, &skip, &keep); shrunk && head.size() + skip + keep <= total) {
-                            const auto before = stream.tell();
-                            if (skip > 0) {
-                                stream.seek(static_cast<std::int32_t>(skip));
-                            }
-                            if (stream.tell() == before + skip) {
-                                bytes = std::move(*shrunk);
-                                bytes.resize(bytes.size() + keep);
-                                if (!stream.read(reinterpret_cast<char*>(bytes.data() + bytes.size() - keep), static_cast<std::uint32_t>(keep))) {
-                                    bytes.clear();
-                                }
-                            }
-                        }
-                        if (bytes.empty()) {
-                            // Unknown layout: load the whole file and let DirectXTK drop large mips.
-                            RE::BSResourceNiBinaryStream whole(resPath.c_str());
-                            bytes.resize(total);
-                            if (!whole.good() || !whole.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::uint32_t>(total))) {
-                                bytes.clear();
-                            }
-                        }
-                        if (!bytes.empty()) {
-                            ID3D11ShaderResourceView* srv = nullptr;
-                            ID3D11Resource* res = nullptr;
-                            const HRESULT hr = DirectX::CreateDDSTextureFromMemoryEx(device_, bytes.data(), bytes.size(), static_cast<size_t>(job.maxSize),
-                                D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0, DirectX::DDS_LOADER_DEFAULT, &res, &srv);
-                            if (SUCCEEDED(hr) && srv) {
-                                D3D11_TEXTURE2D_DESC desc{};
-                                ID3D11Texture2D* tex2d = nullptr;
-                                if (res && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex2d)))) {
-                                    tex2d->GetDesc(&desc);
-                                    tex2d->Release();
-                                }
-                                entry.tex.srv = srv;
-                                entry.tex.width = static_cast<int>(desc.Width);
-                                entry.tex.height = static_cast<int>(desc.Height);
-                                // Full mip chain is about a third more than the top level.
-                                entry.bytes = static_cast<std::size_t>(desc.Width) * desc.Height * DirectX::BitsPerPixel(desc.Format) / 8 * 4 / 3;
-                                entry.failed = false;
-                                FindContent(bytes, entry.tex);
-                            } else {
-                                logger::warn("Could not decode {} (hr {:08X})", job.path, static_cast<std::uint32_t>(hr));
-                            }
-                            if (res) {
-                                res->Release();
-                            }
-                        }
+                        entry.tex.srv = srv;
+                        entry.tex.width = static_cast<int>(desc.Width);
+                        entry.tex.height = static_cast<int>(desc.Height);
+                        // Full mip chain is about a third more than the top level.
+                        entry.bytes = static_cast<std::size_t>(desc.Width) * desc.Height * DirectX::BitsPerPixel(desc.Format) / 8 * 4 / 3;
+                        entry.failed = false;
+                        FindContent(bytes, entry.tex);
+                    } else {
+                        logger::warn("Could not decode {} (hr {:08X})", job.path, static_cast<std::uint32_t>(hr));
                     }
-                } else {
-                    logger::warn("Texture not found: {}", resPath);
+                    if (res) {
+                        res->Release();
+                    }
                 }
             } catch (...) {
                 logger::warn("Texture load threw: {}", job.path);

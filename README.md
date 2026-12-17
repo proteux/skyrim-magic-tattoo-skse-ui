@@ -66,6 +66,7 @@ Open the SKSE Menu Framework menu (F1 by default) and choose **Magic Tattoos**. 
 - **A thumbnail browser** for every installed visual pack, with search, filters for area, subject, style, and placement, favorites, and a recently used list. Right-click a tattoo to start a new preset with it as the Default look.
 - Each tattoo shows a large preview in the selected tier's colors, its details, and which of your presets already use it.
 - Double-click a tattoo, or use **Use for...**, to put it on a tier.
+- **Import overlays** lists the overlays your installed mods add to RaceMenu and turns the ones you choose into visual packs. It needs a loaded game. Textures aren't copied, so keep the mods installed. MTF loads at most 32 packs, and each mod needs one per body area. To undo an import, delete its `mtf.import-*.json` from `Data/SKSE/Plugins/StorageUtilData/MagicTattoosFramework/visuals`.
 
 ### Previews
 

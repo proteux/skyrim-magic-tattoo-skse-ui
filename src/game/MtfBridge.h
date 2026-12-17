@@ -61,7 +61,8 @@ namespace mtfui::game {
         void ClearMcmPreset(std::function<void()> done);
         // Reads overlay occupancy for actor (player or NPC). The MCM start block is only filled for the player.
         void ReadSlotUsage(RE::FormID actor, std::function<void(SlotUsage)> done);
-        void ReloadVisualPacks();
+        // changed: pack files (without .json) that were rewritten, so PapyrusUtil drops the copies it has in memory.
+        void ReloadVisualPacks(const std::vector<std::string>& changed = {});
         void SetRescanOnLoad(bool on);
         void SetPluginEnabled(const std::string& pluginId, bool on);
         void SetSkyrimNetPersist(bool on);

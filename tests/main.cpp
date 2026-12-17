@@ -8,6 +8,7 @@
 #include "model/Describe.h"
 #include "model/Gradient.h"
 #include "model/Lint.h"
+#include "model/OverlayImport.h"
 #include "model/Preset.h"
 #include "model/Slots.h"
 #include "model/SpellbookConfig.h"
@@ -973,6 +974,157 @@ namespace {
         }
         tr.SetEnglish(*english);
     }
+
+    // Writes just enough of a compiled script: one object with one variable and one function.
+    struct PexWriter {
+        std::string code;
+        std::vector<std::string> names;
+        int instructions = 0;
+
+        static void Int(std::string& to, std::uint64_t v, int bytes) {
+            for (int i = bytes - 1; i >= 0; --i) {
+                to += static_cast<char>((v >> (i * 8)) & 0xFF);
+            }
+        }
+        static void Text(std::string& to, const std::string& s) {
+            Int(to, s.size(), 2);
+            to += s;
+        }
+        int Name(const std::string& s) {
+            const auto it = std::find(names.begin(), names.end(), s);
+            if (it != names.end()) {
+                return static_cast<int>(it - names.begin());
+            }
+            names.push_back(s);
+            return static_cast<int>(names.size()) - 1;
+        }
+        // "text" in quotes is a string, anything else an identifier.
+        void Arg(const std::string& a) {
+            const bool text = a.front() == '"';
+            Int(code, text ? 2 : 1, 1);
+            Int(code, Name(text ? a.substr(1, a.size() - 2) : a), 2);
+        }
+        void Op(int op, const std::vector<std::string>& args) {
+            ++instructions;
+            Int(code, op, 1);
+            for (const auto& a : args) {
+                Arg(a);
+            }
+        }
+        void Call(const std::string& function, const std::vector<std::string>& args) {
+            Op(0x17, { function, "self", "::nonevar" });
+            Int(code, 3, 1);
+            Int(code, args.size(), 4);
+            for (const auto& a : args) {
+                Arg(a);
+            }
+        }
+        std::string Finish() {
+            std::string body;
+            Int(body, Name("Loader"), 2);
+            Int(body, 0, 4);
+            Int(body, Name("RaceMenuBase"), 2);
+            Int(body, Name(""), 2);
+            Int(body, 0, 4);
+            Int(body, Name(""), 2);
+            Int(body, 1, 2);  // variables
+            Int(body, Name("Folder"), 2);
+            Int(body, Name("String"), 2);
+            Int(body, 0, 4);
+            Int(body, 2, 1);
+            Int(body, Name("Actors\\Pack\\"), 2);
+            Int(body, 0, 2);  // properties
+            Int(body, 1, 2);  // states
+            Int(body, Name(""), 2);
+            Int(body, 1, 2);
+            Int(body, Name("OnBodyPaintRequest"), 2);
+            Int(body, Name("None"), 2);
+            Int(body, Name(""), 2);
+            Int(body, 0, 5);
+            Int(body, 0, 2);  // parameters
+            Int(body, 0, 2);  // locals
+            Int(body, instructions, 2);
+            body += code;
+
+            std::string out;
+            Int(out, 0xFA57C0DE, 4);
+            Int(out, 0, 12);
+            for (int i = 0; i < 3; ++i) {
+                Text(out, "x");
+            }
+            Int(out, names.size(), 2);
+            for (const auto& n : names) {
+                Text(out, n);
+            }
+            Int(out, 0, 1);  // debug info
+            Int(out, 0, 2);  // user flags
+            Int(out, 1, 2);  // objects
+            return out + body;
+        }
+    };
+
+    void OverlayImport() {
+        PexWriter w;
+        w.Call("AddBodyPaint", { "\"Wolf Back\"", "\"textures/Actors//Pack/Wolf.dds\"" });
+        w.Call("addFacePaint", { "\"$KEY\"", "\"Actors\\Pack\\Face Scar.dds\"" });
+        w.Call("AddWarpaint", { "\"Mask\"", "\"Actors\\Pack\\Mask.dds\"" });
+        w.Op(0x1B, { "::temp0", "folder", "\"Bear.dds\"" });
+        w.Call("AddBodyPaintEx", { "\"Wolf Back\"", "::temp0", "\"ignore\"" });
+        w.Op(0x20, { "::temp0", "files", "i" });  // array element: known only while the script runs
+        w.Call("AddHandPaint", { "\"Claw\"", "::temp0" });
+        w.Call("AddBodyPaint", { "\"--- heading ---\"", "\"\"" });
+        const auto pex = w.Finish();
+
+        const auto scan = model::ScanPaintScript(pex);
+        Check(scan.has_value(), "loader script parses");
+        if (!scan) {
+            return;
+        }
+        Check(scan->paints.size() == 3 && scan->unresolved == 1, "warpaints and headings are skipped, runtime paths counted");
+        if (scan->paints.size() != 3) {
+            return;
+        }
+        Check(scan->paints[0].texture == "Actors\\Pack\\Wolf.dds", "texture path is normalized: " + scan->paints[0].texture);
+        Check(scan->paints[1].area == "Face", "function names ignore case");
+        Check(scan->paints[2].area == "Body" && scan->paints[2].texture == "Actors\\Pack\\Bear.dds", "joined paths are followed: " + scan->paints[2].texture);
+        for (std::size_t n = 0; n < pex.size(); ++n) {
+            Check(!model::ScanPaintScript(std::string_view(pex).substr(0, n)), "cut-off script is refused");
+        }
+
+        const model::PaintSource source{ "My_Pack", scan->paints };
+        auto plan = model::PlanImport({ source }, {});
+        Check(plan.size() == 2 && plan[0].packId == "mtf.import-my-pack-body" && plan[0].label == "My Pack (Body)" && plan[0].fresh.size() == 2, "one pack per area");
+        if (plan.size() != 2) {
+            return;
+        }
+        auto built = model::BuildImportPack(plan[0]);
+        Check(built && (*built)["entries"][0]["id"] == "wolf-back" && (*built)["entries"][1]["id"] == "wolf-back-2", "duplicate names get separate ids");
+        Check(built && (*built)["entries"][0]["layers"][0]["texture"] == "Actors\\Pack\\Wolf.dds", "entry points at the texture");
+        const auto face = model::BuildImportPack(plan[1]);
+        Check(face && (*face)["entries"][0]["label"] == "Face Scar", "translation keys fall back to the file name");
+
+        // A later import, after the mod added a design and the user renamed one.
+        const auto dir = fs::temp_directory_path() / "mtfui_import_test";
+        const auto file = dir / (plan[0].packId + ".json");
+        (*built)["entries"][0]["label"] = "Renamed";
+        Check(io::WriteJsonStyled(file, *built), "write imported pack");
+        const auto loaded = model::LoadVisualPack(file);
+        Check(loaded && loaded->packId == plan[0].packId && loaded->area == "Body" && loaded->entries.size() == 2, "imported pack loads");
+        auto more = source;
+        more.paints.insert(more.paints.begin(), { "Body", "Wolf Back", "Actors\\Pack\\New.dds" });
+        more.paints.push_back({ "Body", "Same file", "actors/pack/WOLF.dds" });
+        if (loaded) {
+            plan = model::PlanImport({ more }, { *loaded });
+            Check(plan[0].exists && plan[0].fresh.size() == 1 && plan[0].covered == 2, "only new designs are added");
+            const auto updated = model::BuildImportPack(plan[0], *io::ReadJson(file));
+            Check(updated && (*updated)["entries"].size() == 3 && (*updated)["entries"][0]["id"] == "wolf-back" && (*updated)["entries"][0]["label"] == "Renamed" &&
+                      (*updated)["entries"][2]["id"] == "wolf-back-3",
+                "re-import keeps ids and edits");
+        }
+        Check(!model::BuildImportPack(plan[0], nlohmann::json::array()), "a file that isn't a pack is left alone");
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
 }
 
 int main(int argc, char** argv) {
@@ -996,6 +1148,7 @@ int main(int argc, char** argv) {
     OverlaySlots();
     Spellbook();
     SpellbookLayout(root);
+    OverlayImport();
     if (g_failures == 0) {
         std::printf("All tests passed\n");
         return 0;

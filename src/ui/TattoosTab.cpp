@@ -177,6 +177,8 @@ namespace mtfui::ui {
             SearchBox("##tsearch", g.search, 220.0f, T("$MTFUI_Tattoos_Search"));
             flow.Next(230.0f);
             DrawSourceCombo(app, 230.0f);
+            flow.Next(ButtonWidth(T("$MTFUI_Import_Button")));
+            DrawImportOverlays(app);
         }
 
         float FooterHeight() {

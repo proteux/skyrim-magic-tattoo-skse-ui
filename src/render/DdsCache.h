@@ -15,6 +15,14 @@ namespace mtfui::render {
         float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
     };
 
+    // The mips of a texture (loose or from a BSA) that fit maxSize, as a DDS file in memory. nullopt when there is no such
+    // texture, empty when it can't be read. Safe on any thread.
+    std::optional<std::vector<std::uint8_t>> ReadDds(const std::string& path, int maxSize);
+
+    // Whether a texture works as an overlay. One without any transparency covers the skin, usually in solid black.
+    enum class OverlayCheck { Good, Missing, Opaque };
+    OverlayCheck CheckOverlay(const std::string& path);
+
     // Loads DDS textures (loose or from BSAs) on a worker thread, keeping only the mips that
     // fit maxSize so 4K overlays stay cheap. UI thread calls Request every frame it needs one.
     class DdsCache {
