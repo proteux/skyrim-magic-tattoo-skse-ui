@@ -14,5 +14,7 @@ namespace mtfui::ui {
     void DrawLibraryPanel(App& app);
     void DrawTiersPanel(App& app);
     void DrawInspectorPanel(App& app);
+    // Button that opens the window for turning other mods' RaceMenu overlays into visual packs.
+    void DrawImportOverlays(App& app);
     void DrawActivityPanel(App& app);  // Debug inspect for the open preset on the target
 }

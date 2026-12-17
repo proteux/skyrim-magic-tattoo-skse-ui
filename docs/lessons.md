@@ -78,6 +78,14 @@ Notes for whoever works on Magic Tattoos UI next. Section 1 is carried over from
 - The cache has a 256 MB budget, estimated from each texture's size and format. Over budget it evicts least recently used textures, never ones drawn in the last two frames, down to three quarters of the budget.
 - A shader resource view may still be referenced by the frame's draw lists after the UI drops it, so `Clear` and eviction retire views and `EndFrame` releases them two frames later. At process exit the destructor only detaches the worker thread: joining or releasing then could hang or crash.
 
+### Importing RaceMenu overlays
+
+- `game/OverlayImporter.cpp` asks the script VM for every loaded type that extends `RaceMenuBase`, then reads each one's `.pex` through `BSResourceNiBinaryStream` (loose or BSA). Only loaded scripts count, so it needs a loaded game and leaves out disabled mods. The parser is `model/OverlayImport.cpp`, tested offline.
+- The parser follows string variables straight down a function: literals, assignments, casts, joins, and script variables' initial values. Paths from loops, arrays or helper function parameters are counted as unresolved and shown to the user.
+- `AddWarpaint` is skipped. Warpaints are opaque tint masks, and on an overlay node they show as a solid black face. `render::CheckOverlay` drops any other texture without transparency for the same reason.
+- Packs are `mtf.import-<plugin>-<area>.json`, named after the plugin whose quest carries the script. Presets refer to entries by id, so a re-import only appends and never changes existing entries. Designs already in any installed pack are left out.
+- MTF holds 32 packs (`ForceReloadVisualCatalogs`) and ignores the rest. A rewritten pack needs `JsonUtil.Unload` before the reload, or MTF keeps reading PapyrusUtil's cached copy.
+
 ## 6. Translations
 
 - SKSE Menu Framework has no localization. The UI reads Skyrim's `sLanguage:General` in `App::Init` (kDataLoaded; the INI setting isn't there at kPostLoad) and loads `Data/Interface/Translations/MagicTattoosUI_<LANGUAGE>.txt`, the same file name pattern MCM mods use. The menu section names ("Magic Tattoos", "Editor") are registered at kPostLoad, before that, so they stay English.

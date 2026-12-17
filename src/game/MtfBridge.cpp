@@ -574,8 +574,11 @@ namespace mtfui::game {
     }
 
 
-    void MtfBridge::ReloadVisualPacks() {
-        RunOnGame([this] {
+    void MtfBridge::ReloadVisualPacks(const std::vector<std::string>& changed) {
+        RunOnGame([this, changed] {
+            for (const auto& name : changed) {
+                CallStatic("JsonUtil", "Unload", {}, RE::BSFixedString("MagicTattoosFramework/visuals/" + name), false, false);
+            }
             CallMethod(quest_, kMainQuestScript, "ForceReloadVisualCatalogs", [this](const RE::BSScript::Variable&) {
                 CallMethod(quest_, kMainQuestScript, "setRedraw", {});
                 WatchRedraw();

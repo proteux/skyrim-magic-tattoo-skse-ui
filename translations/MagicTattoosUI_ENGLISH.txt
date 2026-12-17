@@ -652,7 +652,7 @@ $MTFUI_Tattoos_FavoritesCount	Favorites ({})
 $MTFUI_Tattoos_Packs	Packs
 $MTFUI_Tattoos_PackCount	{} ({})
 $MTFUI_Tattoos_PackTip	{}\nArea: {}\n{}
-$MTFUI_Tattoos_NoPacks	No visual packs found in MagicTattoosFramework/visuals.
+$MTFUI_Tattoos_NoPacks	No visual packs found in MagicTattoosFramework/visuals. Use Import overlays to make some from your installed mods.
 $MTFUI_Tattoos_Search	Search tattoos
 $MTFUI_Tattoos_ZoomTip	Ctrl+mouse wheel over the grid also zooms.
 $MTFUI_Tattoos_HideDetails	Hide details
@@ -742,3 +742,32 @@ $MTFUI_Toast_SpellForgottenOne	Forgot a spell whose preset was cleared. Equip fr
 $MTFUI_Toast_SpellForgottenN	Forgot {} spells whose presets were cleared.
 $MTFUI_Toast_SpellSwappedOne	Cast type changed: equip the spell again from the Magic menu (favorites and hotkeys were cleared).
 $MTFUI_Toast_SpellSwappedN	Cast type changed on {} spells: equip them again from the Magic menu (favorites and hotkeys were cleared).
+$MTFUI_Import_Button	Import overlays...
+$MTFUI_Import_ButtonTip	Make tattoos from the overlays your other mods add to RaceMenu.
+$MTFUI_Import_Title	Import overlays
+$MTFUI_Import_Intro	These are the overlays your installed mods add to RaceMenu. The ones you import show up in the tattoo browser and in MTF's own menu. No textures are copied, so keep the mods installed.
+$MTFUI_Import_NoGame	Load a game first. The mods' overlay lists are only available in a loaded game.
+$MTFUI_Import_ReadingScripts	Looking for overlay mods...
+$MTFUI_Import_Checking	Checking textures: {} of {}
+$MTFUI_Import_Failed	The search failed. MagicTattoosUI.log has the details.
+$MTFUI_Import_NoneFound	None of your mods add overlays to RaceMenu.
+$MTFUI_Import_Mod	Mod
+$MTFUI_Import_New	New
+$MTFUI_Import_Status	Status
+$MTFUI_Import_StatusHave	{} already installed
+$MTFUI_Import_StatusAll	All installed already
+$MTFUI_Import_StatusUpdate	Adds to your earlier import
+$MTFUI_Import_SelectAll	Select all
+$MTFUI_Import_SelectNone	Select none
+$MTFUI_Import_Rescan	Search again
+$MTFUI_Import_SkippedOpaque	Left out {} with no transparency, which would cover the skin in solid color.
+$MTFUI_Import_SkippedMissing	Left out {} whose texture isn't installed.
+$MTFUI_Import_SkippedUnresolved	Left out {} that a mod builds while it runs, so they can't be read.
+$MTFUI_Import_FaceNote	MTF doesn't officially support face tattoos. They may not show or change color reliably.
+$MTFUI_Import_PackCount	Visual packs after importing: {} of {}
+$MTFUI_Import_TooMany	MTF ignores packs past {}. Select fewer.
+$MTFUI_Import_Import	Import
+$MTFUI_Import_Close	Close
+$MTFUI_Toast_Imported	Tattoos imported: {}
+$MTFUI_Toast_ImportFailed	Couldn't import {}: {}
+$MTFUI_Import_BadPack	the existing pack file can't be read

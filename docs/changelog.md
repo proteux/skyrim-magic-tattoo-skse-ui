@@ -1,5 +1,10 @@
 # Changelog
 
+Version 1.10.0
+
+New: Import overlays button on the Tattoos tab. It lists the overlays your installed mods add to RaceMenu, such as tattoo, warpaint and scar packs, and turns the ones you choose into visual packs, so you can use them in presets. Load a game first. Importing again later only adds what's new, and your presets keep their tattoos.
+
+
 Version 1.9.5
 
 New: the spell picker for Cast a spell / Cast an aura lists the Magic Tattoos Spellbook spells you've learned, so one tattoo can put on another. Turn on Show awkward spells to see them. Casting them needs MTF Plugin - Skyrim 0.3.28 or later. They're marked with a warning, because two tattoos that cast each other can stay on forever.

@@ -29,6 +29,7 @@ add_library(mtfui_core STATIC
     src/model/Preset.cpp
     src/model/PluginCatalog.cpp
     src/model/VisualPacks.cpp
+    src/model/OverlayImport.cpp
     src/model/Waveform.cpp
     src/model/Colors.cpp
     src/model/Describe.cpp
@@ -60,6 +61,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/game/SpellLookup.cpp
         src/game/OverlayVisibility.cpp
         src/game/Targets.cpp
+        src/game/OverlayImporter.cpp
         src/game/LivePreview.cpp
         src/game/Camera.cpp
         src/render/DdsCache.cpp
@@ -71,6 +73,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/ui/PresetsTab.cpp
         src/ui/Inspector.cpp
         src/ui/TattoosTab.cpp
+        src/ui/ImportOverlays.cpp
         src/ui/GeneralTab.cpp
         src/ui/PluginsTab.cpp
         src/ui/SpellsTab.cpp
